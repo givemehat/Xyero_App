@@ -3,22 +3,26 @@
 
 :root {
   /* Editorial Light Theme */
-  --bg-canvas: #f9fafb;
+  --bg-canvas: #f8f5ef;
   --bg-surface: #ffffff;
-  --bg-elevated: #f3f4f6;
-  --bg-overlay: #e5e7eb;
-  --border-default: rgba(0, 0, 0, 0.10);
-  --border-subtle: rgba(0, 0, 0, 0.05);
-  --border-highlight: rgba(0, 0, 0, 0.22);
-  --text-primary: #111827;
+  --bg-elevated: #f0ebe2;
+  --bg-overlay: #e5dfd5;
+  --border-default: rgba(17, 19, 24, 0.12);
+  --border-subtle: rgba(17, 19, 24, 0.06);
+  --border-highlight: rgba(17, 19, 24, 0.28);
+  --text-primary: #111318;
   --text-secondary: #4b5563;
   --text-tertiary: #6b7280;
-  
-  /* One primary accent (Solid, used only for Primary Action: Connect on Gmail) */
+
+  /* Editorial Fonts */
+  --font-serif: var(--font-cormorant), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* One primary accent */
   --accent-primary: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-muted: rgba(37, 99, 235, 0.08);
-  
+
   /* 2 Radius Tokens */
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -26,21 +30,29 @@
 
 .dark {
   /* Warm Near-Black Dark Theme */
-  --bg-canvas: #0e1115;
-  --bg-surface: #14181f;
-  --bg-elevated: #1a2029;
-  --bg-overlay: #222935;
-  --border-default: rgba(255, 255, 255, 0.09);
-  --border-subtle: rgba(255, 255, 255, 0.04);
-  --border-highlight: rgba(255, 255, 255, 0.18);
-  --text-primary: #f3f4f6;
-  --text-secondary: #9ca3af;
+  --bg-canvas: #08090c;
+  --bg-surface: #12161e;
+  --bg-elevated: #161b25;
+  --bg-overlay: #1f2633;
+  --border-default: rgba(246, 243, 238, 0.12);
+  --border-subtle: rgba(246, 243, 238, 0.06);
+  --border-highlight: rgba(246, 243, 238, 0.28);
+  --text-primary: #f6f3ee;
+  --text-secondary: #9aa3b2;
   --text-tertiary: #6b7280;
-  
+
   /* Accent for dark theme */
   --accent-primary: #3b82f6;
   --accent-hover: #60a5fa;
   --accent-muted: rgba(59, 130, 246, 0.12);
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-editorial-mono {
+  font-family: var(--font-mono);
 }
 
 * {
@@ -72,6 +84,30 @@ body {
 .surface-card:hover {
   background-color: var(--bg-elevated);
   border-color: var(--border-highlight);
+}
+
+@keyframes xyroMarquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.xyro-marquee-track {
+  display: inline-flex;
+  gap: 2.2rem;
+  animation: xyroMarquee 32s linear infinite;
+}
+
+.xyro-dropcap::first-letter {
+  float: left;
+  font-size: 4.25rem;
+  line-height: 0.78;
+  padding-right: 0.55rem;
+  padding-top: 0.25rem;
+  font-weight: 600;
 }
 
 /* Accessible focus ring */
@@ -139,4 +175,3 @@ button, a, input, select, textarea {
 [data-twa="true"] .pwa-install-banner {
   display: none !important;
 }
-

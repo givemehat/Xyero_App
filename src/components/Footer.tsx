@@ -36,7 +36,7 @@ export function Footer() {
             </span>
             <ul className="space-y-1.5 list-none p-0 m-0">
               <li>
-                <Link href="/" className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
+                <Link href="/feed" className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
                   Feed & Search
                 </Link>
               </li>

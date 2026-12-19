@@ -9,7 +9,7 @@ import { isSupabaseServerConfigured } from "@/lib/supabase-server";
 function getSafeRedirectUrl(nextParam: string | null, requestUrl: string): URL {
   const base = new URL(requestUrl);
   if (!nextParam) {
-    return new URL("/", base.origin);
+    return new URL("/feed", base.origin);
   }
 
   // Must begin with a single slash, not double slash or backslash

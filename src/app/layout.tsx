@@ -1,6 +1,22 @@
 import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
+
+const cormorantGaramond = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-cormorant",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   themeColor: [
@@ -15,10 +31,11 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://synqsquad.vercel.app"),
-  title: "RIVQ | Find Hackathon Teammates & Research Co-Authors",
+  title: "XYRO | Building High-Trust Collaborator Networks — Home of RIVQ",
   description:
-    "Two-way discovery platform for hackathons and academic research papers. Find open requisitions or be discovered in the Talent Directory. One person finds one person, and you talk directly on Gmail.",
+    "Xyro builds quiet, verified collaboration tools for ambitious builders and researchers. Explore who we are, why we built RIVQ, and sign in to access the live directory.",
   keywords: [
+    "Xyro",
     "RIVQ",
     "hackathon teammate finder",
     "research collaborator",
@@ -29,7 +46,7 @@ export const metadata: Metadata = {
     "open to collaborate",
     "talent directory",
   ],
-  authors: [{ name: "RIVQ Team" }],
+  authors: [{ name: "Rajnish Singh" }, { name: "Xyro Team" }],
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -67,7 +84,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full antialiased dark" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`h-full antialiased dark ${cormorantGaramond.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <body className="min-h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white">
         <Providers>{children}</Providers>
       </body>

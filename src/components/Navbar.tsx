@@ -43,7 +43,7 @@ export function Navbar({ onOpenCreate, onOpenProfile, activeTab, setActiveTab }:
           {/* Clean Navigation Control */}
           <nav className="hidden sm:flex items-center gap-1 text-xs">
             <Link
-              href="/"
+              href="/feed"
               onClick={() => setActiveTab("all")}
               className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
                 activeTab !== "people"
