@@ -7,6 +7,7 @@ import { Sun, Moon, ArrowRight, ArrowDown, Shield } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { GoogleAuthModal } from "@/components/GoogleAuthModal";
+import { VantaHeroBackground } from "@/components/VantaHeroBackground";
 
 export default function XyroLandingPage() {
   const router = useRouter();
@@ -95,8 +96,10 @@ export default function XyroLandingPage() {
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-7 pb-14">
+        {/* Hero Section with Vanta-Inspired Interactive Mesh */}
+        <section className="relative overflow-hidden border-b border-[var(--border-default)]">
+          <VantaHeroBackground />
+          <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-8 pt-7 pb-14">
           <div className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--border-default)] font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
             <span>00 — COMPANY OVERVIEW</span>
             <span className="hidden sm:inline">IDENTITY · DISCOVERY · COLLABORATION</span>
@@ -207,10 +210,11 @@ export default function XyroLandingPage() {
               </div>
             </aside>
           </div>
+          </div>
         </section>
 
         {/* Marquee */}
-        <div className="border-y border-[var(--border-default)] overflow-hidden py-3.5 whitespace-nowrap">
+        <div className="border-b border-[var(--border-default)] overflow-hidden py-3.5 whitespace-nowrap">
           <div className="xyro-marquee-track font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
             {[
               "XYRO COMPANY",
