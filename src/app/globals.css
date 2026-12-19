@@ -2,26 +2,26 @@
 @source "../";
 
 :root {
-  /* Editorial Light Theme */
-  --bg-canvas: #f8f5ef;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f0ebe2;
-  --bg-overlay: #e5dfd5;
-  --border-default: rgba(17, 19, 24, 0.12);
-  --border-subtle: rgba(17, 19, 24, 0.06);
-  --border-highlight: rgba(17, 19, 24, 0.28);
-  --text-primary: #111318;
-  --text-secondary: #4b5563;
-  --text-tertiary: #6b7280;
+  /* Editorial Light Theme — Warm White, Stone Grey, Black & Espresso Brown */
+  --bg-canvas: #f5f2ed;
+  --bg-surface: #fcfbf9;
+  --bg-elevated: #eae5de;
+  --bg-overlay: #ddd6cc;
+  --border-default: rgba(28, 24, 21, 0.12);
+  --border-subtle: rgba(28, 24, 21, 0.06);
+  --border-highlight: rgba(92, 64, 41, 0.35);
+  --text-primary: #161311;
+  --text-secondary: #595149;
+  --text-tertiary: #7d7369;
 
   /* Editorial Fonts */
   --font-serif: var(--font-cormorant), Georgia, "Times New Roman", serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
-  /* One primary accent */
-  --accent-primary: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-muted: rgba(37, 99, 235, 0.08);
+  /* Primary Accent — Tailored Espresso Brown */
+  --accent-primary: #5c4029;
+  --accent-hover: #422d1c;
+  --accent-muted: rgba(92, 64, 41, 0.10);
 
   /* 2 Radius Tokens */
   --radius-sm: 6px;
@@ -29,22 +29,22 @@
 }
 
 .dark {
-  /* Warm Near-Black Dark Theme */
-  --bg-canvas: #08090c;
-  --bg-surface: #12161e;
-  --bg-elevated: #161b25;
-  --bg-overlay: #1f2633;
-  --border-default: rgba(246, 243, 238, 0.12);
-  --border-subtle: rgba(246, 243, 238, 0.06);
-  --border-highlight: rgba(246, 243, 238, 0.28);
-  --text-primary: #f6f3ee;
-  --text-secondary: #9aa3b2;
-  --text-tertiary: #6b7280;
+  /* Editorial Dark Theme — Charcoal Black, Ash Grey, Warm Ivory & Saddle Brown */
+  --bg-canvas: #0f0e0d;
+  --bg-surface: #171513;
+  --bg-elevated: #1e1b18;
+  --bg-overlay: #28231f;
+  --border-default: rgba(242, 237, 230, 0.13);
+  --border-subtle: rgba(242, 237, 230, 0.06);
+  --border-highlight: rgba(196, 154, 114, 0.38);
+  --text-primary: #f4f0ea;
+  --text-secondary: #a89f96;
+  --text-tertiary: #786f66;
 
-  /* Accent for dark theme */
-  --accent-primary: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-muted: rgba(59, 130, 246, 0.12);
+  /* Primary Accent — Warm Saddle / Bronze Brown */
+  --accent-primary: #8c6239;
+  --accent-hover: #a67647;
+  --accent-muted: rgba(140, 98, 57, 0.16);
 }
 
 .font-editorial {

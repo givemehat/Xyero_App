@@ -159,8 +159,8 @@ export default function XyroLandingPage() {
                 <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                   COMPANY SNAPSHOT
                 </span>
-                <span className="inline-flex items-center gap-1.5 font-editorial-mono text-[10px] tracking-[0.12em] text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 font-editorial-mono text-[10px] tracking-[0.12em] text-[#c49a72]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#c49a72]" />
                   LIVE
                 </span>
               </div>
@@ -428,7 +428,7 @@ export default function XyroLandingPage() {
                   <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
                     <div className="flex items-center justify-between gap-3 mb-1">
                       <strong className="text-sm">Real-Time Multi-Camera Tracking</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
                         Slots: 2
                       </span>
                     </div>
@@ -439,7 +439,7 @@ export default function XyroLandingPage() {
                   <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
                     <div className="flex items-center justify-between gap-3 mb-1">
                       <strong className="text-sm">Quantum Optimization for Portfolio Risk</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
                         Slots: 1
                       </span>
                     </div>
@@ -497,7 +497,7 @@ export default function XyroLandingPage() {
                   <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
                     <div className="flex items-center justify-between gap-3 mb-1">
                       <strong className="text-sm">Solo Researcher &amp; Systems Builder</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
                         Open
                       </span>
                     </div>
@@ -508,7 +508,7 @@ export default function XyroLandingPage() {
                   <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
                     <div className="flex items-center justify-between gap-3 mb-1">
                       <strong className="text-sm">Product Designer &amp; Frontend Engineer</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
                         Open
                       </span>
                     </div>
@@ -612,7 +612,7 @@ export default function XyroLandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <article className="border border-[var(--border-highlight)] p-8 flex flex-col gap-4 bg-gradient-to-b from-blue-500/[0.08] to-[var(--bg-surface)]">
+            <article className="border border-[var(--border-highlight)] p-8 flex flex-col gap-4 bg-gradient-to-b from-[#8c6239]/[0.14] to-[var(--bg-surface)]">
               <div className="flex items-center justify-between gap-4 mb-1">
                 <span className="w-12 h-12 rounded-full border border-[var(--border-highlight)] bg-[var(--bg-canvas)] flex items-center justify-center font-editorial text-xl font-semibold tracking-[0.06em]">
                   RS

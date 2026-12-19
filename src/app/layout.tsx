@@ -89,7 +89,7 @@ export default function RootLayout({
       className={`h-full antialiased dark ${cormorantGaramond.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white">
+      <body className="min-h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-[#8c6239] selection:text-[#f4f0ea]">
         <Providers>{children}</Providers>
       </body>
     </html>
