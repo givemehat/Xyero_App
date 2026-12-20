@@ -80,6 +80,17 @@ export default function HomePage() {
     };
   }, [fetchListings]);
 
+  // Deep-linking support: auto-fill search if ?q= present
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get("q");
+      if (q) {
+        setSearchQuery(q);
+      }
+    }
+  }, []);
+
   // Deep-linking support: auto-open listing drawer if ?id= or ?listing= present
   useEffect(() => {
     if (listings.length > 0 && typeof window !== "undefined") {

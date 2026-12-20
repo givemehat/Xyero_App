@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
@@ -9,6 +9,7 @@ import {
   Moon,
   ArrowRight,
   ArrowDown,
+  ArrowUp,
   Shield,
   Check,
   Minus,
@@ -16,12 +17,19 @@ import {
   Mail,
   Copy,
   ChevronDown,
+  Search,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { GoogleAuthModal } from "@/components/GoogleAuthModal";
 import { VantaHeroBackground } from "@/components/VantaHeroBackground";
-import { EASE_EDITORIAL, Reveal, ScrollProgressBar } from "@/components/EditorialMotion";
+import {
+  AnimatedStat,
+  EASE_EDITORIAL,
+  Reveal,
+  ScrollProgressBar,
+} from "@/components/EditorialMotion";
+import { XyroCommandPalette } from "@/components/XyroCommandPalette";
 
 export default function XyroLandingPage() {
   const router = useRouter();
@@ -30,8 +38,37 @@ export default function XyroLandingPage() {
   const [activeMode, setActiveMode] = useState<"requisitions" | "people">("requisitions");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [showTop, setShowTop] = useState(false);
+  const [quickQuery, setQuickQuery] = useState("");
 
   const CONTACT_EMAIL = "crickeoperations@gmail.com";
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    const onScroll = () => {
+      setShowTop(window.scrollY > 650);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = quickQuery.trim();
+    router.push(q ? `/feed?q=${encodeURIComponent(q)}` : "/feed");
+  };
 
   const handleCopyEmail = async () => {
     try {
@@ -99,6 +136,19 @@ export default function XyroLandingPage() {
             </nav>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                aria-label="Open quick command palette"
+                className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border-default)] hover:border-[var(--border-highlight)] text-[11px] font-editorial-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Search</span>
+                <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-tertiary)]">
+                  ⌘K
+                </kbd>
+              </button>
+
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -251,19 +301,25 @@ export default function XyroLandingPage() {
 
                   <div className="grid grid-cols-3 gap-4">
                     <div className="flex flex-col gap-1">
-                      <span className="font-editorial text-4xl font-semibold leading-none">01</span>
+                      <span className="font-editorial text-4xl font-semibold leading-none">
+                        <AnimatedStat value={1} />
+                      </span>
                       <span className="text-xs text-[var(--text-secondary)] leading-snug">
                         Flagship app live (RIVQ)
                       </span>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <span className="font-editorial text-4xl font-semibold leading-none">24+</span>
+                      <span className="font-editorial text-4xl font-semibold leading-none">
+                        <AnimatedStat value={24} suffix="+" />
+                      </span>
                       <span className="text-xs text-[var(--text-secondary)] leading-snug">
                         Active team listings
                       </span>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <span className="font-editorial text-4xl font-semibold leading-none">10/d</span>
+                      <span className="font-editorial text-4xl font-semibold leading-none">
+                        <AnimatedStat value={10} suffix="/d" />
+                      </span>
                       <span className="text-xs text-[var(--text-secondary)] leading-snug">
                         Anti-spam outreach cap
                       </span>
@@ -277,17 +333,37 @@ export default function XyroLandingPage() {
                     what we stand for.”
                   </p>
 
+                  {/* Interactive Quick Search straight into RIVQ */}
+                  <form onSubmit={handleQuickSearch} className="mb-4">
+                    <div className="flex items-center gap-2 px-3 py-2 border border-[var(--border-highlight)] bg-[var(--bg-canvas)]">
+                      <Search className="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
+                      <input
+                        type="text"
+                        value={quickQuery}
+                        onChange={(e) => setQuickQuery(e.target.value)}
+                        placeholder="Search SIH, PyTorch, Next.js..."
+                        className="flex-1 bg-transparent border-0 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-0"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 rounded bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white font-editorial-mono text-[10px] tracking-[0.06em] uppercase cursor-pointer transition-colors"
+                      >
+                        Go
+                      </button>
+                    </div>
+                  </form>
+
                   <div className="flex flex-wrap gap-1.5">
-                    {["Hackathons", "Research Papers", "Solo Builders", "Google Verified"].map(
-                      (tag) => (
-                        <span
-                          key={tag}
-                          className="font-editorial-mono text-[10px] tracking-[0.08em] px-2.5 py-1 border border-[var(--border-default)] text-[var(--text-secondary)]"
-                        >
-                          {tag}
-                        </span>
-                      )
-                    )}
+                    {["SIH 2026", "NeurIPS", "PyTorch", "Next.js"].map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => router.push(`/feed?q=${encodeURIComponent(tag)}`)}
+                        className="font-editorial-mono text-[10px] tracking-[0.08em] px-2.5 py-1 border border-[var(--border-default)] hover:border-[var(--border-highlight)] hover:text-[#c49a72] text-[var(--text-secondary)] transition-colors cursor-pointer"
+                      >
+                        {tag}
+                      </button>
+                    ))}
                   </div>
                 </motion.aside>
               </div>
@@ -1282,6 +1358,32 @@ export default function XyroLandingPage() {
             </div>
           </div>
         </footer>
+
+        {/* Back-to-Top Floating Pill */}
+        <AnimatePresence>
+          {showTop && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              aria-label="Back to top"
+              className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-highlight)] text-[var(--text-primary)] font-editorial-mono text-[10px] tracking-[0.12em] uppercase shadow-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+            >
+              <ArrowUp className="w-3.5 h-3.5 text-[#c49a72]" />
+              <span>Top</span>
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {/* Command Palette (Cmd+K / Ctrl+K) */}
+        <XyroCommandPalette
+          open={cmdOpen}
+          onClose={() => setCmdOpen(false)}
+          onOpenAuth={() => handleSignIn("signup")}
+        />
 
         {/* Existing Google OAuth Modal */}
         <GoogleAuthModal />

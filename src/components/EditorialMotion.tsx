@@ -1,9 +1,33 @@
 "use client";
 
-import React from "react";
-import { motion, useScroll, useSpring } from "motion/react";
+import React, { useEffect, useState } from "react";
+import { motion, useScroll, useSpring, useMotionValue, animate } from "motion/react";
 
 export const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+
+export function AnimatedStat({ value, suffix = "" }: { value: number; suffix?: string }) {
+  const count = useMotionValue(0);
+  const [display, setDisplay] = useState("00");
+
+  useEffect(() => {
+    const controls = animate(count, value, {
+      duration: 1.2,
+      ease: EASE_EDITORIAL,
+      onUpdate: (latest) => {
+        const rounded = Math.round(latest);
+        setDisplay(rounded < 10 ? `0${rounded}` : `${rounded}`);
+      },
+    });
+    return () => controls.stop();
+  }, [count, value]);
+
+  return (
+    <span className="tabular-nums">
+      {display}
+      {suffix}
+    </span>
+  );
+}
 
 export function ScrollProgressBar() {
   const { scrollYProgress } = useScroll();
