@@ -3,11 +3,13 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import { Sun, Moon, ArrowRight, ArrowDown, Shield } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { GoogleAuthModal } from "@/components/GoogleAuthModal";
 import { VantaHeroBackground } from "@/components/VantaHeroBackground";
+import { EASE_EDITORIAL, Reveal, ScrollProgressBar } from "@/components/EditorialMotion";
 
 export default function XyroLandingPage() {
   const router = useRouter();
@@ -28,910 +30,1013 @@ export default function XyroLandingPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Top Editorial Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-1 px-4 sm:px-8 py-2 border-b border-[var(--border-default)] font-editorial-mono text-[10px] tracking-[0.15em] uppercase text-[var(--text-secondary)]">
-        <span>XYRO · COMPANY &amp; STUDIO</span>
-        <span>FLAGSHIP PRODUCT: RIVQ (SYNQSQUAD.VERCEL.APP)</span>
-        <span>EST. 2026</span>
-      </div>
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <ScrollProgressBar />
 
-      {/* Sticky Masthead Navigation */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border-default)] bg-[var(--bg-canvas)]/90 backdrop-blur-md">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5 no-underline text-inherit">
-            <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--text-primary)] text-[var(--bg-canvas)] font-editorial font-bold text-lg border border-[var(--border-highlight)]">
-              X
-            </span>
-            <span className="font-editorial font-bold text-xl tracking-[0.18em]">XYRO</span>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-7 text-[11px] tracking-[0.12em] uppercase text-[var(--text-secondary)]">
-            <a href="#what-we-do" className="hover:text-[var(--text-primary)] transition-colors">
-              What We Do
-            </a>
-            <a href="#why-this-app" className="hover:text-[var(--text-primary)] transition-colors">
-              Why RIVQ
-            </a>
-            <a href="#product" className="hover:text-[var(--text-primary)] transition-colors">
-              Product
-            </a>
-            <a href="#leadership" className="hover:text-[var(--text-primary)] transition-colors">
-              Leadership
-            </a>
-            <a href="#contact" className="hover:text-[var(--text-primary)] transition-colors">
-              Contact
-            </a>
-            <Link href="/feed" className="hover:text-[var(--text-primary)] transition-colors">
-              Explore App
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
-              className="w-9 h-9 rounded-full border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-highlight)] transition-colors cursor-pointer"
-            >
-              {resolvedTheme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSignIn("signin")}
-              className="px-3.5 py-2 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              {user ? "Open Feed" : "Sign In"}
-            </button>
-
-            <Link
-              href="/feed"
-              className="px-4 py-2 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium transition-colors"
-            >
-              Launch RIVQ
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1">
-        {/* Hero Section with Vanta-Inspired Interactive Mesh */}
-        <section className="relative overflow-hidden border-b border-[var(--border-default)]">
-          <VantaHeroBackground />
-          <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-8 pt-7 pb-14">
-          <div className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--border-default)] font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-            <span>00 — COMPANY OVERVIEW</span>
-            <span className="hidden sm:inline">IDENTITY · DISCOVERY · COLLABORATION</span>
-          </div>
-
-          <h1 className="font-editorial font-semibold text-center leading-[0.84] tracking-[0.14em] border-b border-[var(--border-default)] pt-2 pb-[0.14em] mt-1 mb-6 select-none text-[clamp(4.5rem,15vw,11rem)]">
-            XYRO
-          </h1>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_0.85fr] gap-10 lg:gap-14 items-start pt-2">
-            <div>
-              <p className="font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--accent-primary)] mb-3">
-                What Xyro Does
-              </p>
-              <h2 className="font-editorial font-medium leading-[0.98] tracking-[-0.02em] text-[clamp(2.6rem,5vw,4.5rem)] mb-5">
-                We build <em className="italic font-normal">quiet</em> infrastructure
-                <br />
-                for serious teams.
-              </h2>
-              <p className="text-[var(--text-secondary)] text-base sm:text-[17px] leading-[1.7] max-w-xl mb-8">
-                <strong className="text-[var(--text-primary)] font-semibold">Xyro</strong> is a
-                product company founded by{" "}
-                <strong className="text-[var(--text-primary)] font-semibold">Rajnish Singh</strong>{" "}
-                to help students, engineers, and researchers find the right collaborator without
-                wading through noisy group chats. Our flagship app,{" "}
-                <strong className="text-[var(--text-primary)] font-semibold">RIVQ</strong>,
-                connects verified builders directly on Gmail.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleEnterApp}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors cursor-pointer"
-                >
-                  Explore RIVQ App <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSignIn("signup")}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-[var(--text-primary)] text-sm font-medium transition-colors cursor-pointer"
-                >
-                  {user ? "Go to Dashboard" : "Sign In with Google"}
-                </button>
-                <a
-                  href="#what-we-do"
-                  className="inline-flex items-center gap-1.5 px-4 py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-                >
-                  About Xyro <ArrowDown className="w-3.5 h-3.5" />
-                </a>
-              </div>
-
-              <p className="mt-5 font-editorial-mono text-[11px] tracking-[0.04em] text-[var(--text-tertiary)]">
-                Explore the company first · Click Explore or Sign In to enter the live directory
-              </p>
-            </div>
-
-            <aside className="bg-[var(--bg-surface)] border border-[var(--border-default)] p-7 sm:p-8">
-              <div className="flex items-center justify-between mb-6">
-                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  COMPANY SNAPSHOT
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-editorial-mono text-[10px] tracking-[0.12em] text-[#c49a72]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#c49a72]" />
-                  LIVE
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4">
-                <div className="flex flex-col gap-1">
-                  <span className="font-editorial text-4xl font-semibold leading-none">01</span>
-                  <span className="text-xs text-[var(--text-secondary)] leading-snug">
-                    Flagship app live (RIVQ)
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="font-editorial text-4xl font-semibold leading-none">24+</span>
-                  <span className="text-xs text-[var(--text-secondary)] leading-snug">
-                    Active team listings
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="font-editorial text-4xl font-semibold leading-none">10/d</span>
-                  <span className="text-xs text-[var(--text-secondary)] leading-snug">
-                    Anti-spam outreach cap
-                  </span>
-                </div>
-              </div>
-
-              <div className="h-px bg-[var(--border-default)] my-6" />
-
-              <p className="font-editorial italic text-xl sm:text-[22px] leading-snug mb-5">
-                “Before anyone logs into our app, they should know who we are, why we exist, and
-                what we stand for.”
-              </p>
-
-              <div className="flex flex-wrap gap-1.5">
-                {["Hackathons", "Research Papers", "Solo Builders", "Google Verified"].map(
-                  (tag) => (
-                    <span
-                      key={tag}
-                      className="font-editorial-mono text-[10px] tracking-[0.08em] px-2.5 py-1 border border-[var(--border-default)] text-[var(--text-secondary)]"
-                    >
-                      {tag}
-                    </span>
-                  )
-                )}
-              </div>
-            </aside>
-          </div>
-          </div>
-        </section>
-
-        {/* Marquee */}
-        <div className="border-b border-[var(--border-default)] overflow-hidden py-3.5 whitespace-nowrap">
-          <div className="xyro-marquee-track font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
-            {[
-              "XYRO COMPANY",
-              "✦",
-              "HOME OF RIVQ",
-              "✦",
-              "VERIFIED COLLABORATOR DISCOVERY",
-              "✦",
-              "SMART INDIA HACKATHON",
-              "✦",
-              "NEURIPS & ACL RESEARCH",
-              "✦",
-              "DIRECT GMAIL HANDOFF",
-              "✦",
-              "XYRO COMPANY",
-              "✦",
-              "HOME OF RIVQ",
-              "✦",
-              "VERIFIED COLLABORATOR DISCOVERY",
-              "✦",
-              "SMART INDIA HACKATHON",
-              "✦",
-              "NEURIPS & ACL RESEARCH",
-              "✦",
-              "DIRECT GMAIL HANDOFF",
-              "✦",
-            ].map((item, idx) => (
-              <span key={idx}>{item}</span>
-            ))}
-          </div>
+        {/* Top Editorial Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-1 px-4 sm:px-8 py-2 border-b border-[var(--border-default)] font-editorial-mono text-[10px] tracking-[0.15em] uppercase text-[var(--text-secondary)]">
+          <span>XYRO · COMPANY &amp; STUDIO</span>
+          <span>FLAGSHIP PRODUCT: RIVQ (SYNQSQUAD.VERCEL.APP)</span>
+          <span>EST. 2026</span>
         </div>
 
-        {/* Section 01: What We Do */}
-        <section id="what-we-do" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
-          <div className="mb-12">
-            <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-              01 — WHAT WE DO
-            </span>
-            <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-              What Xyro is
-              <br />
-              really <em className="italic">about.</em>
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 pt-8 border-t border-[var(--border-default)]">
-            <p className="xyro-dropcap font-editorial text-2xl sm:text-[26px] leading-[1.5] m-0">
-              Xyro builds focused, high-trust digital products for ambitious people who want to
-              ship real work together. We don’t build social feeds designed to waste hours. We
-              design clean discovery tools where verified identity, clear skills, and genuine
-              intent come first.
-            </p>
-
-            <div className="space-y-5 text-[var(--text-secondary)] text-[15px] leading-[1.75]">
-              <p>
-                Whenever a student wants to join a hackathon team or a researcher looks for a
-                co-author, finding the right teammate is usually pure chaos. Scattered Discord
-                channels, dead WhatsApp groups, and anonymous cold messages slow good projects down
-                before they even begin.
-              </p>
-              <p>
-                <strong className="text-[var(--text-primary)] font-semibold">
-                  Xyro exists to fix that first step.
-                </strong>{" "}
-                Our mission is to give builders a calm, curated ecosystem where every introduction
-                starts with trust and moves straight into real work.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 mt-6 border-t border-[var(--border-default)]">
-                <div>
-                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] block mb-1">
-                    OUR FOCUS
-                  </span>
-                  <p className="text-[var(--text-primary)] text-sm m-0">
-                    High-signal discovery over noisy social networks.
-                  </p>
-                </div>
-                <div>
-                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] block mb-1">
-                    OUR PROMISE
-                  </span>
-                  <p className="text-[var(--text-primary)] text-sm m-0">
-                    Verified people. Clear intent. Zero chat clutter.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 02: Why This App Exists */}
-        <section
-          id="why-this-app"
-          className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
-        >
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
-            <div className="mb-12">
-              <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                02 — WHY THIS APP EXISTS
+        {/* Sticky Masthead Navigation */}
+        <header className="sticky top-0 z-40 border-b border-[var(--border-default)] bg-[var(--bg-canvas)]/90 backdrop-blur-md">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+            <Link href="/" className="flex items-center gap-2.5 no-underline text-inherit group">
+              <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--text-primary)] text-[var(--bg-canvas)] font-editorial font-bold text-lg border border-[var(--border-highlight)] transition-transform duration-300 group-hover:scale-105">
+                X
               </span>
-              <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                Why we built <em className="italic">RIVQ</em>
-                <br />
-                and what we’re doing.
-              </h2>
-            </div>
+              <span className="font-editorial font-bold text-xl tracking-[0.18em]">XYRO</span>
+            </Link>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border-default)]">
-              {[
-                {
-                  index: "01",
-                  title: "The Problem We Saw",
-                  body: "Talented solo developers and researchers struggle to find reliable teammates for events like SIH, ETHGlobal, NASA Space Apps, NeurIPS, and IEEE. Signal gets buried under spam.",
-                  tag: "Noisy Team Hunt",
-                },
-                {
-                  index: "02",
-                  title: "Why RIVQ Is Different",
-                  body: "Instead of creating another messaging inbox, RIVQ is a Google-verified two-way directory. Browse open requisitions or publish your availability — then talk directly on Gmail.",
-                  tag: "Direct Gmail Model",
-                },
-                {
-                  index: "03",
-                  title: "What Happens After Login",
-                  body: "Once you sign in with Google, the full workspace unlocks: search all live listings, reveal masked Gmail addresses, post requirements, and manage your discoverable profile.",
-                  tag: "Full App Access",
-                },
-              ].map((step, i) => (
-                <article
-                  key={step.index}
-                  className={`p-8 bg-[var(--bg-canvas)] flex flex-col justify-between gap-5 ${
-                    i < 2 ? "border-b md:border-b-0 md:border-r border-[var(--border-default)]" : ""
-                  }`}
-                >
-                  <span className="font-editorial text-5xl text-[var(--text-tertiary)] leading-none">
-                    {step.index}
-                  </span>
-                  <h3 className="font-editorial text-2xl sm:text-[28px] font-medium leading-tight">
-                    {step.title}
-                  </h3>
-                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed flex-1">
-                    {step.body}
-                  </p>
-                  <span className="pt-4 border-t border-[var(--border-default)] font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                    {step.tag}
-                  </span>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
+            <nav className="hidden md:flex items-center gap-7 text-[11px] tracking-[0.12em] uppercase text-[var(--text-secondary)]">
+              <a href="#what-we-do" className="hover:text-[var(--text-primary)] transition-colors">
+                What We Do
+              </a>
+              <a href="#why-this-app" className="hover:text-[var(--text-primary)] transition-colors">
+                Why RIVQ
+              </a>
+              <a href="#product" className="hover:text-[var(--text-primary)] transition-colors">
+                Product
+              </a>
+              <a href="#leadership" className="hover:text-[var(--text-primary)] transition-colors">
+                Leadership
+              </a>
+              <a href="#contact" className="hover:text-[var(--text-primary)] transition-colors">
+                Contact
+              </a>
+              <Link href="/feed" className="hover:text-[var(--text-primary)] transition-colors">
+                Explore App
+              </Link>
+            </nav>
 
-        {/* Section 03: Flagship App Modes */}
-        <section id="product" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
-          <div className="mb-10">
-            <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-              03 — OUR FLAGSHIP APP · RIVQ
-            </span>
-            <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-              One Xyro platform.
-              <br />
-              <em className="italic">Two</em> ways to connect.
-            </h2>
-          </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
+                className="w-9 h-9 rounded-full border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-highlight)] transition-colors cursor-pointer"
+              >
+                {resolvedTheme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
 
-          <div className="inline-flex flex-wrap border border-[var(--border-default)] rounded-full p-1 mb-10">
-            <button
-              type="button"
-              onClick={() => setActiveMode("requisitions")}
-              className={`px-5 py-2.5 rounded-full font-editorial-mono text-[11px] tracking-[0.08em] uppercase transition-colors cursor-pointer ${
-                activeMode === "requisitions"
-                  ? "bg-[var(--text-primary)] text-[var(--bg-canvas)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Mode 01 — Open Requisitions
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode("people")}
-              className={`px-5 py-2.5 rounded-full font-editorial-mono text-[11px] tracking-[0.08em] uppercase transition-colors cursor-pointer ${
-                activeMode === "people"
-                  ? "bg-[var(--text-primary)] text-[var(--bg-canvas)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Mode 02 — Find Squadmates
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => handleSignIn("signin")}
+                className="px-3.5 py-2 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                {user ? "Open Feed" : "Sign In"}
+              </button>
 
-          {activeMode === "requisitions" ? (
-            <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-10 lg:gap-14 items-center">
-              <div className="bg-[var(--bg-surface)] border border-[var(--border-highlight)] overflow-hidden">
-                <div className="flex items-center gap-1.5 px-4 py-3 border-b border-[var(--border-default)]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
-                  <code className="ml-3 font-editorial-mono text-[11px] text-[var(--text-secondary)]">
-                    synqsquad.vercel.app/feed
-                  </code>
-                </div>
-                <div className="p-6 space-y-4">
-                  <div className="flex flex-wrap gap-2">
-                    <span className="text-xs px-3 py-1 rounded-full bg-[var(--accent-primary)] text-white">
-                      All (24)
-                    </span>
-                    {["Hackathons", "Research", "Solo Devs"].map((pill) => (
-                      <span
-                        key={pill}
-                        className="text-xs px-3 py-1 rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]"
-                      >
-                        {pill}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
-                    <div className="flex items-center justify-between gap-3 mb-1">
-                      <strong className="text-sm">Real-Time Multi-Camera Tracking</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
-                        Slots: 2
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)] m-0">
-                      Smart India Hackathon 2026 · Computer Vision, Python, DeepSORT
-                    </p>
-                  </div>
-                  <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
-                    <div className="flex items-center justify-between gap-3 mb-1">
-                      <strong className="text-sm">Quantum Optimization for Portfolio Risk</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
-                        Slots: 1
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)] m-0">
-                      Research Workshop · Qiskit, Python, Quantitative Finance
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  ROUTE /FEED
-                </span>
-                <h3 className="font-editorial text-3xl sm:text-4xl font-medium leading-[1.1] mt-2 mb-4">
-                  Find open teams actively recruiting right now.
-                </h3>
-                <p className="text-[var(--text-secondary)] text-[15px] leading-[1.7] mb-7">
-                  Filter live requisitions by college, hackathon, conference, or stack — from
-                  Next.js, PyTorch, and FastAPI to Solidity, C++, ROS2, Figma, and Three.js.
-                </p>
+              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Link
                   href="/feed"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
+                  className="inline-flex px-4 py-2 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium transition-colors"
                 >
-                  Open Requisitions Feed <ArrowRight className="w-4 h-4" />
+                  Launch RIVQ
                 </Link>
-              </div>
+              </motion.div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-10 lg:gap-14 items-center">
-              <div className="bg-[var(--bg-surface)] border border-[var(--border-highlight)] overflow-hidden">
-                <div className="flex items-center gap-1.5 px-4 py-3 border-b border-[var(--border-default)]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
-                  <code className="ml-3 font-editorial-mono text-[11px] text-[var(--text-secondary)]">
-                    synqsquad.vercel.app/people
-                  </code>
+          </div>
+        </header>
+
+        <main className="flex-1">
+          {/* Hero Section with Vanta-Inspired Interactive Mesh + Motion Choreography */}
+          <section className="relative overflow-hidden border-b border-[var(--border-default)]">
+            <VantaHeroBackground />
+            <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-8 pt-7 pb-14">
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, ease: EASE_EDITORIAL }}
+                className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--border-default)] font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]"
+              >
+                <span>00 — COMPANY OVERVIEW</span>
+                <span className="hidden sm:inline">IDENTITY · DISCOVERY · COLLABORATION</span>
+              </motion.div>
+
+              <motion.h1
+                initial={{ opacity: 0, y: 26, letterSpacing: "0.22em" }}
+                animate={{ opacity: 1, y: 0, letterSpacing: "0.14em" }}
+                transition={{ duration: 0.9, delay: 0.08, ease: EASE_EDITORIAL }}
+                className="font-editorial font-semibold text-center leading-[0.84] border-b border-[var(--border-default)] pt-2 pb-[0.14em] mt-1 mb-6 select-none text-[clamp(4.5rem,15vw,11rem)]"
+              >
+                XYRO
+              </motion.h1>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_0.85fr] gap-10 lg:gap-14 items-start pt-2">
+                <div>
+                  <motion.p
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.65, delay: 0.2, ease: EASE_EDITORIAL }}
+                    className="font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--accent-primary)] mb-3"
+                  >
+                    What Xyro Does
+                  </motion.p>
+                  <motion.h2
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.75, delay: 0.28, ease: EASE_EDITORIAL }}
+                    className="font-editorial font-medium leading-[0.98] tracking-[-0.02em] text-[clamp(2.6rem,5vw,4.5rem)] mb-5"
+                  >
+                    We build <em className="italic font-normal">quiet</em> infrastructure
+                    <br />
+                    for serious teams.
+                  </motion.h2>
+                  <motion.p
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.7, delay: 0.36, ease: EASE_EDITORIAL }}
+                    className="text-[var(--text-secondary)] text-base sm:text-[17px] leading-[1.7] max-w-xl mb-8"
+                  >
+                    <strong className="text-[var(--text-primary)] font-semibold">Xyro</strong> is a
+                    product company founded by{" "}
+                    <strong className="text-[var(--text-primary)] font-semibold">Rajnish Singh</strong>{" "}
+                    to help students, engineers, and researchers find the right collaborator without
+                    wading through noisy group chats. Our flagship app,{" "}
+                    <strong className="text-[var(--text-primary)] font-semibold">RIVQ</strong>,
+                    connects verified builders directly on Gmail.
+                  </motion.p>
+
+                  <motion.div
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.65, delay: 0.44, ease: EASE_EDITORIAL }}
+                    className="flex flex-wrap items-center gap-3"
+                  >
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={handleEnterApp}
+                      className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors cursor-pointer"
+                    >
+                      Explore RIVQ App <ArrowRight className="w-4 h-4" />
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => handleSignIn("signup")}
+                      className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-[var(--text-primary)] text-sm font-medium transition-colors cursor-pointer"
+                    >
+                      {user ? "Go to Dashboard" : "Sign In with Google"}
+                    </motion.button>
+                    <a
+                      href="#what-we-do"
+                      className="inline-flex items-center gap-1.5 px-4 py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                    >
+                      About Xyro <ArrowDown className="w-3.5 h-3.5" />
+                    </a>
+                  </motion.div>
+
+                  <motion.p
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.6, delay: 0.56 }}
+                    className="mt-5 font-editorial-mono text-[11px] tracking-[0.04em] text-[var(--text-tertiary)]"
+                  >
+                    Explore the company first · Click Explore or Sign In to enter the live directory
+                  </motion.p>
                 </div>
-                <div className="p-6 space-y-4">
-                  <div className="flex flex-wrap gap-2">
-                    <span className="text-xs px-3 py-1 rounded-full bg-[var(--accent-primary)] text-white">
-                      Available
+
+                <motion.aside
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.85, delay: 0.32, ease: EASE_EDITORIAL }}
+                  whileHover={{ y: -3 }}
+                  className="bg-[var(--bg-surface)]/95 backdrop-blur-sm border border-[var(--border-default)] hover:border-[var(--border-highlight)] transition-colors p-7 sm:p-8"
+                >
+                  <div className="flex items-center justify-between mb-6">
+                    <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                      COMPANY SNAPSHOT
                     </span>
-                    {["ML / AI", "Full-Stack", "Design"].map((pill) => (
-                      <span
-                        key={pill}
-                        className="text-xs px-3 py-1 rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]"
-                      >
-                        {pill}
+                    <span className="inline-flex items-center gap-1.5 font-editorial-mono text-[10px] tracking-[0.12em] text-[#c49a72]">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#c49a72] opacity-60" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#c49a72]" />
                       </span>
-                    ))}
+                      LIVE
+                    </span>
                   </div>
-                  <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
-                    <div className="flex items-center justify-between gap-3 mb-1">
-                      <strong className="text-sm">Solo Researcher &amp; Systems Builder</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
-                        Open
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)] m-0">
-                      Seeking NeurIPS / ACL co-authors · PyTorch, Distributed Training
-                    </p>
-                  </div>
-                  <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
-                    <div className="flex items-center justify-between gap-3 mb-1">
-                      <strong className="text-sm">Product Designer &amp; Frontend Engineer</strong>
-                      <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
-                        Open
+
+                  <div className="grid grid-cols-3 gap-4">
+                    <div className="flex flex-col gap-1">
+                      <span className="font-editorial text-4xl font-semibold leading-none">01</span>
+                      <span className="text-xs text-[var(--text-secondary)] leading-snug">
+                        Flagship app live (RIVQ)
                       </span>
                     </div>
-                    <p className="text-xs text-[var(--text-secondary)] m-0">
-                      Available for SIH &amp; ETHGlobal · Figma, Next.js, Three.js
-                    </p>
+                    <div className="flex flex-col gap-1">
+                      <span className="font-editorial text-4xl font-semibold leading-none">24+</span>
+                      <span className="text-xs text-[var(--text-secondary)] leading-snug">
+                        Active team listings
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="font-editorial text-4xl font-semibold leading-none">10/d</span>
+                      <span className="text-xs text-[var(--text-secondary)] leading-snug">
+                        Anti-spam outreach cap
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              <div>
-                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  ROUTE /PEOPLE
-                </span>
-                <h3 className="font-editorial text-3xl sm:text-4xl font-medium leading-[1.1] mt-2 mb-4">
-                  Publish your profile and let leads invite you.
-                </h3>
-                <p className="text-[var(--text-secondary)] text-[15px] leading-[1.7] mb-7">
-                  List your skills, availability, and target events once. Verified project leads
-                  can discover your profile and send a direct introduction straight to your Gmail.
-                </p>
-                <Link
-                  href="/people"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
-                >
-                  Explore Talent Directory <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
-          )}
-        </section>
+                  <div className="h-px bg-[var(--border-default)] my-6" />
 
-        {/* Section 04: Trust & Governance */}
-        <section
-          id="standards"
-          className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
-        >
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
-            <div className="mb-12">
-              <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                04 — TRUST &amp; GOVERNANCE
-              </span>
-              <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                How Xyro keeps the
-                <br />
-                network <em className="italic">clean.</em>
-              </h2>
-            </div>
-
-            <div className="border-t border-[var(--border-highlight)]">
-              {[
-                {
-                  id: "01 / IDENTITY",
-                  title: "Google OAuth Only",
-                  desc: "Every member connects a verified Google account. No anonymous burner accounts or bots.",
-                },
-                {
-                  id: "02 / PRIVACY",
-                  title: "Masked Email Protection",
-                  desc: "Contact addresses stay hidden behind Reveal Gmail to stop scrapers and spam lists.",
-                },
-                {
-                  id: "03 / ANTI-SPAM",
-                  title: "10 Connections / Day Cap",
-                  desc: "Daily outreach limits keep introductions thoughtful and protect builders from inbox fatigue.",
-                },
-                {
-                  id: "04 / PERMISSIONS",
-                  title: "Minimum OAuth Scopes",
-                  desc: "Xyro never reads, indexes, or sends emails on your behalf. Your inbox stays 100% yours.",
-                },
-              ].map((row) => (
-                <div
-                  key={row.id}
-                  className="grid grid-cols-1 md:grid-cols-[0.8fr_1fr_1.8fr] gap-2 md:gap-8 items-baseline py-7 border-b border-[var(--border-default)]"
-                >
-                  <span className="font-editorial-mono text-[11px] tracking-[0.14em] uppercase text-[var(--text-tertiary)]">
-                    {row.id}
-                  </span>
-                  <strong className="font-editorial text-2xl font-medium">{row.title}</strong>
-                  <p className="text-[var(--text-secondary)] text-sm sm:text-[15px] m-0">
-                    {row.desc}
+                  <p className="font-editorial italic text-xl sm:text-[22px] leading-snug mb-5">
+                    “Before anyone logs into our app, they should know who we are, why we exist, and
+                    what we stand for.”
                   </p>
-                </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {["Hackathons", "Research Papers", "Solo Builders", "Google Verified"].map(
+                      (tag) => (
+                        <span
+                          key={tag}
+                          className="font-editorial-mono text-[10px] tracking-[0.08em] px-2.5 py-1 border border-[var(--border-default)] text-[var(--text-secondary)]"
+                        >
+                          {tag}
+                        </span>
+                      )
+                    )}
+                  </div>
+                </motion.aside>
+              </div>
+            </div>
+          </section>
+
+          {/* Marquee */}
+          <div className="border-b border-[var(--border-default)] overflow-hidden py-3.5 whitespace-nowrap">
+            <div className="xyro-marquee-track font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
+              {[
+                "XYRO COMPANY",
+                "✦",
+                "HOME OF RIVQ",
+                "✦",
+                "VERIFIED COLLABORATOR DISCOVERY",
+                "✦",
+                "SMART INDIA HACKATHON",
+                "✦",
+                "NEURIPS & ACL RESEARCH",
+                "✦",
+                "DIRECT GMAIL HANDOFF",
+                "✦",
+                "XYRO COMPANY",
+                "✦",
+                "HOME OF RIVQ",
+                "✦",
+                "VERIFIED COLLABORATOR DISCOVERY",
+                "✦",
+                "SMART INDIA HACKATHON",
+                "✦",
+                "NEURIPS & ACL RESEARCH",
+                "✦",
+                "DIRECT GMAIL HANDOFF",
+                "✦",
+              ].map((item, idx) => (
+                <span key={idx}>{item}</span>
               ))}
             </div>
           </div>
-        </section>
 
-        {/* Section 05: Leadership & Founders */}
-        <section id="leadership" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
-          <div className="mb-12">
-            <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-              05 — LEADERSHIP &amp; FOUNDERS
-            </span>
-            <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-              Built by a focused
-              <br />
-              <em className="italic">founding</em> trio.
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <article className="border border-[var(--border-highlight)] p-8 flex flex-col gap-4 bg-gradient-to-b from-[#8c6239]/[0.14] to-[var(--bg-surface)]">
-              <div className="flex items-center justify-between gap-4 mb-1">
-                <span className="w-12 h-12 rounded-full border border-[var(--border-highlight)] bg-[var(--bg-canvas)] flex items-center justify-center font-editorial text-xl font-semibold tracking-[0.06em]">
-                  RS
-                </span>
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  FOUNDER &amp; CREATOR
-                </span>
-              </div>
-              <h3 className="font-editorial text-3xl font-medium leading-none m-0">
-                Rajnish Singh
-              </h3>
-              <p className="font-editorial-mono text-[11px] tracking-[0.08em] text-[var(--accent-primary)] -mt-2 m-0">
-                Founder · Product &amp; Vision
-              </p>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed flex-1 m-0">
-                Founded and built Xyro and its flagship app RIVQ from the ground up — shaping the
-                product philosophy, user experience, and mission to make collaborator discovery
-                calm, verified, and high-signal.
-              </p>
-              <div className="pt-4 border-t border-[var(--border-default)] flex flex-col gap-1">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                  FOCUS
-                </span>
-                <span className="text-xs sm:text-sm">Product Vision · Design · Direction</span>
-              </div>
-            </article>
-
-            <article className="bg-[var(--bg-surface)] border border-[var(--border-default)] p-8 flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-4 mb-1">
-                <span className="w-12 h-12 rounded-full border border-[var(--border-highlight)] bg-[var(--bg-canvas)] flex items-center justify-center font-editorial text-xl font-semibold tracking-[0.06em]">
-                  AS
-                </span>
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  CO-FOUNDER · TECH
-                </span>
-              </div>
-              <h3 className="font-editorial text-3xl font-medium leading-none m-0">Ashish</h3>
-              <p className="font-editorial-mono text-[11px] tracking-[0.08em] text-[var(--accent-primary)] -mt-2 m-0">
-                Co-Founder · Technical Lead
-              </p>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed flex-1 m-0">
-                Responsible for all technical details across the Xyro ecosystem — system
-                architecture, platform reliability, security standards, Google OAuth verification,
-                and engineering execution.
-              </p>
-              <div className="pt-4 border-t border-[var(--border-default)] flex flex-col gap-1">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                  OWNS
-                </span>
-                <span className="text-xs sm:text-sm">
-                  Technical Details · Architecture · Security
-                </span>
-              </div>
-            </article>
-
-            <article className="bg-[var(--bg-surface)] border border-[var(--border-default)] p-8 flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-4 mb-1">
-                <span className="w-12 h-12 rounded-full border border-[var(--border-highlight)] bg-[var(--bg-canvas)] flex items-center justify-center font-editorial text-xl font-semibold tracking-[0.06em]">
-                  YG
-                </span>
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  CO-FOUNDER · BUSINESS
-                </span>
-              </div>
-              <h3 className="font-editorial text-3xl font-medium leading-none m-0">Yugansh</h3>
-              <p className="font-editorial-mono text-[11px] tracking-[0.08em] text-[var(--accent-primary)] -mt-2 m-0">
-                Co-Founder · Business &amp; Growth
-              </p>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed flex-1 m-0">
-                Handles all business queries, partnerships, hackathon collaborations, institutional
-                outreach, and growth initiatives for Xyro and RIVQ.
-              </p>
-              <div className="pt-4 border-t border-[var(--border-default)] flex flex-col gap-1">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                  OWNS
-                </span>
-                <span className="text-xs sm:text-sm">
-                  Business Queries · Partnerships · Growth
-                </span>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        {/* Section 06: Inquiries & Contact */}
-        <section
-          id="contact"
-          className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
-        >
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
-            <div className="mb-12">
+          {/* Section 01: What We Do */}
+          <section id="what-we-do" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
+            <Reveal className="mb-12">
               <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                06 — INQUIRIES &amp; CONTACT
+                01 — WHAT WE DO
               </span>
               <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                Reach the right
+                What Xyro is
                 <br />
-                <em className="italic">person</em> directly.
+                really <em className="italic">about.</em>
               </h2>
+            </Reveal>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 pt-8 border-t border-[var(--border-default)]">
+              <Reveal delay={0.08}>
+                <p className="xyro-dropcap font-editorial text-2xl sm:text-[26px] leading-[1.5] m-0">
+                  Xyro builds focused, high-trust digital products for ambitious people who want to
+                  ship real work together. We don’t build social feeds designed to waste hours. We
+                  design clean discovery tools where verified identity, clear skills, and genuine
+                  intent come first.
+                </p>
+              </Reveal>
+
+              <Reveal delay={0.16} className="space-y-5 text-[var(--text-secondary)] text-[15px] leading-[1.75]">
+                <p>
+                  Whenever a student wants to join a hackathon team or a researcher looks for a
+                  co-author, finding the right teammate is usually pure chaos. Scattered Discord
+                  channels, dead WhatsApp groups, and anonymous cold messages slow good projects down
+                  before they even begin.
+                </p>
+                <p>
+                  <strong className="text-[var(--text-primary)] font-semibold">
+                    Xyro exists to fix that first step.
+                  </strong>{" "}
+                  Our mission is to give builders a calm, curated ecosystem where every introduction
+                  starts with trust and moves straight into real work.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 mt-6 border-t border-[var(--border-default)]">
+                  <div>
+                    <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] block mb-1">
+                      OUR FOCUS
+                    </span>
+                    <p className="text-[var(--text-primary)] text-sm m-0">
+                      High-signal discovery over noisy social networks.
+                    </p>
+                  </div>
+                  <div>
+                    <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] block mb-1">
+                      OUR PROMISE
+                    </span>
+                    <p className="text-[var(--text-primary)] text-sm m-0">
+                      Verified people. Clear intent. Zero chat clutter.
+                    </p>
+                  </div>
+                </div>
+              </Reveal>
+            </div>
+          </section>
+
+          {/* Section 02: Why This App Exists */}
+          <section
+            id="why-this-app"
+            className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
+          >
+            <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
+              <Reveal className="mb-12">
+                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                  02 — WHY THIS APP EXISTS
+                </span>
+                <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
+                  Why we built <em className="italic">RIVQ</em>
+                  <br />
+                  and what we’re doing.
+                </h2>
+              </Reveal>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border-default)]">
+                {[
+                  {
+                    index: "01",
+                    title: "The Problem We Saw",
+                    body: "Talented solo developers and researchers struggle to find reliable teammates for events like SIH, ETHGlobal, NASA Space Apps, NeurIPS, and IEEE. Signal gets buried under spam.",
+                    tag: "Noisy Team Hunt",
+                  },
+                  {
+                    index: "02",
+                    title: "Why RIVQ Is Different",
+                    body: "Instead of creating another messaging inbox, RIVQ is a Google-verified two-way directory. Browse open requisitions or publish your availability — then talk directly on Gmail.",
+                    tag: "Direct Gmail Model",
+                  },
+                  {
+                    index: "03",
+                    title: "What Happens After Login",
+                    body: "Once you sign in with Google, the full workspace unlocks: search all live listings, reveal masked Gmail addresses, post requirements, and manage your discoverable profile.",
+                    tag: "Full App Access",
+                  },
+                ].map((step, i) => (
+                  <motion.article
+                    key={step.index}
+                    initial={{ opacity: 0, y: 20 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: "some" }}
+                    transition={{ duration: 0.65, delay: i * 0.1, ease: EASE_EDITORIAL }}
+                    className={`p-8 bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface)] transition-colors flex flex-col justify-between gap-5 ${
+                      i < 2
+                        ? "border-b md:border-b-0 md:border-r border-[var(--border-default)]"
+                        : ""
+                    }`}
+                  >
+                    <span className="font-editorial text-5xl text-[var(--text-tertiary)] leading-none">
+                      {step.index}
+                    </span>
+                    <h3 className="font-editorial text-2xl sm:text-[28px] font-medium leading-tight">
+                      {step.title}
+                    </h3>
+                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed flex-1">
+                      {step.body}
+                    </p>
+                    <span className="pt-4 border-t border-[var(--border-default)] font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
+                      {step.tag}
+                    </span>
+                  </motion.article>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Section 03: Flagship App Modes with Shared-Element layoutId Tabs */}
+          <section id="product" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
+            <Reveal className="mb-10">
+              <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                03 — OUR FLAGSHIP APP · RIVQ
+              </span>
+              <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
+                One Xyro platform.
+                <br />
+                <em className="italic">Two</em> ways to connect.
+              </h2>
+            </Reveal>
+
+            <div className="inline-flex flex-wrap border border-[var(--border-default)] rounded-full p-1 mb-10">
+              {(
+                [
+                  { id: "requisitions", label: "Mode 01 — Open Requisitions" },
+                  { id: "people", label: "Mode 02 — Find Squadmates" },
+                ] as const
+              ).map((tab) => {
+                const isActive = activeMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveMode(tab.id)}
+                    className={`relative px-5 py-2.5 rounded-full font-editorial-mono text-[11px] tracking-[0.08em] uppercase transition-colors cursor-pointer ${
+                      isActive
+                        ? "text-[var(--bg-canvas)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="xyroActiveModePill"
+                        transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-[var(--text-primary)]"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <article className="bg-[var(--bg-canvas)] border border-[var(--border-default)] p-8 flex flex-col items-start gap-3">
-                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                  BUSINESS QUERIES
-                </span>
-                <h3 className="font-editorial text-3xl font-medium m-0">Talk to Yugansh</h3>
-                <p className="text-sm sm:text-[15px] text-[var(--text-secondary)] max-w-md mb-3">
-                  For partnerships, hackathon collaborations, campus chapters, sponsorships, and
-                  general business inquiries.
-                </p>
-                <Link
-                  href="/contact"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-xs font-medium transition-colors"
+            <AnimatePresence mode="wait">
+              {activeMode === "requisitions" ? (
+                <motion.div
+                  key="requisitions"
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
+                  className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-10 lg:gap-14 items-center"
                 >
-                  Business Inquiry <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </article>
+                  <div className="bg-[var(--bg-surface)] border border-[var(--border-highlight)] overflow-hidden">
+                    <div className="flex items-center gap-1.5 px-4 py-3 border-b border-[var(--border-default)]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
+                      <code className="ml-3 font-editorial-mono text-[11px] text-[var(--text-secondary)]">
+                        synqsquad.vercel.app/feed
+                      </code>
+                    </div>
+                    <div className="p-6 space-y-4">
+                      <div className="flex flex-wrap gap-2">
+                        <span className="text-xs px-3 py-1 rounded-full bg-[var(--accent-primary)] text-white">
+                          All (24)
+                        </span>
+                        {["Hackathons", "Research", "Solo Devs"].map((pill) => (
+                          <span
+                            key={pill}
+                            className="text-xs px-3 py-1 rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]"
+                          >
+                            {pill}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
+                        <div className="flex items-center justify-between gap-3 mb-1">
+                          <strong className="text-sm">Real-Time Multi-Camera Tracking</strong>
+                          <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
+                            Slots: 2
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] m-0">
+                          Smart India Hackathon 2026 · Computer Vision, Python, DeepSORT
+                        </p>
+                      </div>
+                      <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
+                        <div className="flex items-center justify-between gap-3 mb-1">
+                          <strong className="text-sm">Quantum Optimization for Portfolio Risk</strong>
+                          <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
+                            Slots: 1
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] m-0">
+                          Research Workshop · Qiskit, Python, Quantitative Finance
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-              <article className="bg-[var(--bg-canvas)] border border-[var(--border-default)] p-8 flex flex-col items-start gap-3">
-                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                  TECHNICAL DETAILS
-                </span>
-                <h3 className="font-editorial text-3xl font-medium m-0">Talk to Ashish</h3>
-                <p className="text-sm sm:text-[15px] text-[var(--text-secondary)] max-w-md mb-3">
-                  For technical architecture questions, integrations, bug reports, security
-                  disclosures, and platform details.
-                </p>
-                <Link
-                  href="/support"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-xs font-medium transition-colors"
+                  <div>
+                    <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                      ROUTE /FEED
+                    </span>
+                    <h3 className="font-editorial text-3xl sm:text-4xl font-medium leading-[1.1] mt-2 mb-4">
+                      Find open teams actively recruiting right now.
+                    </h3>
+                    <p className="text-[var(--text-secondary)] text-[15px] leading-[1.7] mb-7">
+                      Filter live requisitions by college, hackathon, conference, or stack — from
+                      Next.js, PyTorch, and FastAPI to Solidity, C++, ROS2, Figma, and Three.js.
+                    </p>
+                    <Link
+                      href="/feed"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
+                    >
+                      Open Requisitions Feed <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="people"
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
+                  className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-10 lg:gap-14 items-center"
                 >
-                  Technical Inquiry <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </article>
-            </div>
-          </div>
-        </section>
+                  <div className="bg-[var(--bg-surface)] border border-[var(--border-highlight)] overflow-hidden">
+                    <div className="flex items-center gap-1.5 px-4 py-3 border-b border-[var(--border-default)]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-highlight)]" />
+                      <code className="ml-3 font-editorial-mono text-[11px] text-[var(--text-secondary)]">
+                        synqsquad.vercel.app/people
+                      </code>
+                    </div>
+                    <div className="p-6 space-y-4">
+                      <div className="flex flex-wrap gap-2">
+                        <span className="text-xs px-3 py-1 rounded-full bg-[var(--accent-primary)] text-white">
+                          Available
+                        </span>
+                        {["ML / AI", "Full-Stack", "Design"].map((pill) => (
+                          <span
+                            key={pill}
+                            className="text-xs px-3 py-1 rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]"
+                          >
+                            {pill}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
+                        <div className="flex items-center justify-between gap-3 mb-1">
+                          <strong className="text-sm">Solo Researcher &amp; Systems Builder</strong>
+                          <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
+                            Open
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] m-0">
+                          Seeking NeurIPS / ACL co-authors · PyTorch, Distributed Training
+                        </p>
+                      </div>
+                      <div className="p-4 border border-[var(--border-default)] bg-[var(--bg-canvas)]">
+                        <div className="flex items-center justify-between gap-3 mb-1">
+                          <strong className="text-sm">Product Designer &amp; Frontend Engineer</strong>
+                          <span className="font-editorial-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-muted)] text-[#c49a72] border border-[var(--border-highlight)]">
+                            Open
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] m-0">
+                          Available for SIH &amp; ETHGlobal · Figma, Next.js, Three.js
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-        {/* Section 07: Roadmap */}
-        <section id="roadmap" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
-          <div className="mb-12">
-            <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-              07 — COMPANY ROADMAP
-            </span>
-            <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-              Where Xyro is
-              <br />
-              <em className="italic">headed</em> next.
-            </h2>
-          </div>
+                  <div>
+                    <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                      ROUTE /PEOPLE
+                    </span>
+                    <h3 className="font-editorial text-3xl sm:text-4xl font-medium leading-[1.1] mt-2 mb-4">
+                      Publish your profile and let leads invite you.
+                    </h3>
+                    <p className="text-[var(--text-secondary)] text-[15px] leading-[1.7] mb-7">
+                      List your skills, availability, and target events once. Verified project leads
+                      can discover your profile and send a direct introduction straight to your Gmail.
+                    </p>
+                    <Link
+                      href="/people"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
+                    >
+                      Explore Talent Directory <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[
-              {
-                phase: "PHASE 01 · LIVE",
-                title: "RIVQ Core Directory",
-                desc: "Two-way matchmaking for hackathon teams, research co-authors, and solo devs with direct Gmail handoff.",
-              },
-              {
-                phase: "PHASE 02 · NEXT",
-                title: "Smart Team Matching",
-                desc: "Role-complementarity scoring so builders see the strongest teammate matches before sending an invite.",
-              },
-              {
-                phase: "PHASE 03 · VISION",
-                title: "Xyro Builder Ecosystem",
-                desc: "Campus chapters, verified project track records, and dedicated discovery hubs for flagship global events.",
-              },
-            ].map((item) => (
-              <article
-                key={item.phase}
-                className="bg-[var(--bg-surface)] border border-[var(--border-default)] p-8"
-              >
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
-                  {item.phase}
+          {/* Section 04: Trust & Governance */}
+          <section
+            id="standards"
+            className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
+          >
+            <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
+              <Reveal className="mb-12">
+                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                  04 — TRUST &amp; GOVERNANCE
                 </span>
-                <h3 className="font-editorial text-2xl sm:text-[26px] font-medium mt-3 mb-2">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-[var(--text-secondary)] leading-relaxed m-0">
-                  {item.desc}
+                <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
+                  How Xyro keeps the
+                  <br />
+                  network <em className="italic">clean.</em>
+                </h2>
+              </Reveal>
+
+              <div className="border-t border-[var(--border-highlight)]">
+                {[
+                  {
+                    id: "01 / IDENTITY",
+                    title: "Google OAuth Only",
+                    desc: "Every member connects a verified Google account. No anonymous burner accounts or bots.",
+                  },
+                  {
+                    id: "02 / PRIVACY",
+                    title: "Masked Email Protection",
+                    desc: "Contact addresses stay hidden behind Reveal Gmail to stop scrapers and spam lists.",
+                  },
+                  {
+                    id: "03 / ANTI-SPAM",
+                    title: "10 Connections / Day Cap",
+                    desc: "Daily outreach limits keep introductions thoughtful and protect builders from inbox fatigue.",
+                  },
+                  {
+                    id: "04 / PERMISSIONS",
+                    title: "Minimum OAuth Scopes",
+                    desc: "Xyro never reads, indexes, or sends emails on your behalf. Your inbox stays 100% yours.",
+                  },
+                ].map((row, idx) => (
+                  <motion.div
+                    key={row.id}
+                    initial={{ opacity: 0, y: 14 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: "some" }}
+                    transition={{ duration: 0.55, delay: idx * 0.06, ease: EASE_EDITORIAL }}
+                    className="grid grid-cols-1 md:grid-cols-[0.8fr_1fr_1.8fr] gap-2 md:gap-8 items-baseline py-7 border-b border-[var(--border-default)]"
+                  >
+                    <span className="font-editorial-mono text-[11px] tracking-[0.14em] uppercase text-[var(--text-tertiary)]">
+                      {row.id}
+                    </span>
+                    <strong className="font-editorial text-2xl font-medium">{row.title}</strong>
+                    <p className="text-[var(--text-secondary)] text-sm sm:text-[15px] m-0">
+                      {row.desc}
+                    </p>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Section 05: Leadership & Founders */}
+          <section id="leadership" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
+            <Reveal className="mb-12">
+              <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                05 — LEADERSHIP &amp; FOUNDERS
+              </span>
+              <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
+                Built by a focused
+                <br />
+                <em className="italic">founding</em> trio.
+              </h2>
+            </Reveal>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[
+                {
+                  initials: "RS",
+                  tag: "FOUNDER & CREATOR",
+                  name: "Rajnish Singh",
+                  role: "Founder · Product & Vision",
+                  bio: "Founded and built Xyro and its flagship app RIVQ from the ground up — shaping the product philosophy, user experience, and mission to make collaborator discovery calm, verified, and high-signal.",
+                  label: "FOCUS",
+                  owns: "Product Vision · Design · Direction",
+                  primary: true,
+                },
+                {
+                  initials: "AS",
+                  tag: "CO-FOUNDER · TECH",
+                  name: "Ashish",
+                  role: "Co-Founder · Technical Lead",
+                  bio: "Responsible for all technical details across the Xyro ecosystem — system architecture, platform reliability, security standards, Google OAuth verification, and engineering execution.",
+                  label: "OWNS",
+                  owns: "Technical Details · Architecture · Security",
+                  primary: false,
+                },
+                {
+                  initials: "YG",
+                  tag: "CO-FOUNDER · BUSINESS",
+                  name: "Yugansh",
+                  role: "Co-Founder · Business & Growth",
+                  bio: "Handles all business queries, partnerships, hackathon collaborations, institutional outreach, and growth initiatives for Xyro and RIVQ.",
+                  label: "OWNS",
+                  owns: "Business Queries · Partnerships · Growth",
+                  primary: false,
+                },
+              ].map((person, idx) => (
+                <motion.article
+                  key={person.name}
+                  initial={{ opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.68, delay: idx * 0.1, ease: EASE_EDITORIAL }}
+                  whileHover={{ y: -5 }}
+                  className={`p-8 flex flex-col gap-4 border transition-colors ${
+                    person.primary
+                      ? "border-[var(--border-highlight)] bg-gradient-to-b from-[#8c6239]/[0.14] to-[var(--bg-surface)]"
+                      : "bg-[var(--bg-surface)] border-[var(--border-default)] hover:border-[var(--border-highlight)]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-4 mb-1">
+                    <span className="w-12 h-12 rounded-full border border-[var(--border-highlight)] bg-[var(--bg-canvas)] flex items-center justify-center font-editorial text-xl font-semibold tracking-[0.06em]">
+                      {person.initials}
+                    </span>
+                    <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                      {person.tag}
+                    </span>
+                  </div>
+                  <h3 className="font-editorial text-3xl font-medium leading-none m-0">
+                    {person.name}
+                  </h3>
+                  <p className="font-editorial-mono text-[11px] tracking-[0.08em] text-[var(--accent-primary)] -mt-2 m-0">
+                    {person.role}
+                  </p>
+                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed flex-1 m-0">
+                    {person.bio}
+                  </p>
+                  <div className="pt-4 border-t border-[var(--border-default)] flex flex-col gap-1">
+                    <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
+                      {person.label}
+                    </span>
+                    <span className="text-xs sm:text-sm">{person.owns}</span>
+                  </div>
+                </motion.article>
+              ))}
+            </div>
+          </section>
+
+          {/* Section 06: Inquiries & Contact */}
+          <section
+            id="contact"
+            className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
+          >
+            <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
+              <Reveal className="mb-12">
+                <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                  06 — INQUIRIES &amp; CONTACT
+                </span>
+                <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
+                  Reach the right
+                  <br />
+                  <em className="italic">person</em> directly.
+                </h2>
+              </Reveal>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.65, ease: EASE_EDITORIAL }}
+                  whileHover={{ y: -3 }}
+                  className="bg-[var(--bg-canvas)] border border-[var(--border-default)] hover:border-[var(--border-highlight)] transition-colors p-8 flex flex-col items-start gap-3"
+                >
+                  <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
+                    BUSINESS QUERIES
+                  </span>
+                  <h3 className="font-editorial text-3xl font-medium m-0">Talk to Yugansh</h3>
+                  <p className="text-sm sm:text-[15px] text-[var(--text-secondary)] max-w-md mb-3">
+                    For partnerships, hackathon collaborations, campus chapters, sponsorships, and
+                    general business inquiries.
+                  </p>
+                  <Link
+                    href="/contact"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-xs font-medium transition-colors"
+                  >
+                    Business Inquiry <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </motion.article>
+
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.65, delay: 0.1, ease: EASE_EDITORIAL }}
+                  whileHover={{ y: -3 }}
+                  className="bg-[var(--bg-canvas)] border border-[var(--border-default)] hover:border-[var(--border-highlight)] transition-colors p-8 flex flex-col items-start gap-3"
+                >
+                  <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
+                    TECHNICAL DETAILS
+                  </span>
+                  <h3 className="font-editorial text-3xl font-medium m-0">Talk to Ashish</h3>
+                  <p className="text-sm sm:text-[15px] text-[var(--text-secondary)] max-w-md mb-3">
+                    For technical architecture questions, integrations, bug reports, security
+                    disclosures, and platform details.
+                  </p>
+                  <Link
+                    href="/support"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-xs font-medium transition-colors"
+                  >
+                    Technical Inquiry <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </motion.article>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 07: Roadmap */}
+          <section id="roadmap" className="max-w-[1320px] mx-auto px-4 sm:px-8 py-20 sm:py-24">
+            <Reveal className="mb-12">
+              <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                07 — COMPANY ROADMAP
+              </span>
+              <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
+                Where Xyro is
+                <br />
+                <em className="italic">headed</em> next.
+              </h2>
+            </Reveal>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[
+                {
+                  phase: "PHASE 01 · LIVE",
+                  title: "RIVQ Core Directory",
+                  desc: "Two-way matchmaking for hackathon teams, research co-authors, and solo devs with direct Gmail handoff.",
+                },
+                {
+                  phase: "PHASE 02 · NEXT",
+                  title: "Smart Team Matching",
+                  desc: "Role-complementarity scoring so builders see the strongest teammate matches before sending an invite.",
+                },
+                {
+                  phase: "PHASE 03 · VISION",
+                  title: "Xyro Builder Ecosystem",
+                  desc: "Campus chapters, verified project track records, and dedicated discovery hubs for flagship global events.",
+                },
+              ].map((item, idx) => (
+                <motion.article
+                  key={item.phase}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.65, delay: idx * 0.1, ease: EASE_EDITORIAL }}
+                  whileHover={{ y: -3 }}
+                  className="bg-[var(--bg-surface)] border border-[var(--border-default)] hover:border-[var(--border-highlight)] transition-colors p-8"
+                >
+                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
+                    {item.phase}
+                  </span>
+                  <h3 className="font-editorial text-2xl sm:text-[26px] font-medium mt-3 mb-2">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed m-0">
+                    {item.desc}
+                  </p>
+                </motion.article>
+              ))}
+            </div>
+          </section>
+
+          {/* Closing CTA */}
+          <section className="text-center py-24 px-4 sm:px-8 border-t border-[var(--border-default)] bg-[var(--bg-elevated)]">
+            <Reveal>
+              <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                BUILD WITH XYRO
+              </span>
+              <h2 className="font-editorial font-medium text-[clamp(2.6rem,5vw,4.4rem)] leading-[1.02] max-w-3xl mx-auto mt-3 mb-9">
+                Clear mission. Verified people.
+                <br />
+                <em className="italic">Real</em> collaboration.
+              </h2>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
+                  <Link
+                    href="/feed"
+                    className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
+                  >
+                    Explore RIVQ Feed <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </motion.div>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => handleSignIn("signup")}
+                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-sm font-medium transition-colors cursor-pointer"
+                >
+                  Sign In with Google
+                </motion.button>
+              </div>
+            </Reveal>
+          </section>
+        </main>
+
+        {/* Editorial Footer */}
+        <footer className="border-t border-[var(--border-default)] bg-[var(--bg-canvas)]">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-14 pb-10">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.8fr] gap-12 pb-12 border-b border-[var(--border-default)]">
+              <div>
+                <div className="font-editorial font-semibold text-5xl tracking-[0.14em] mb-3">
+                  XYRO
+                </div>
+                <p className="text-sm text-[var(--text-secondary)] max-w-xs leading-relaxed">
+                  Building high-trust discovery and collaboration products for hackathons, research,
+                  and solo builders. Home of{" "}
+                  <strong className="text-[var(--text-primary)]">RIVQ</strong>.
                 </p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {/* Closing CTA */}
-        <section className="text-center py-24 px-4 sm:px-8 border-t border-[var(--border-default)] bg-[var(--bg-elevated)]">
-          <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-            BUILD WITH XYRO
-          </span>
-          <h2 className="font-editorial font-medium text-[clamp(2.6rem,5vw,4.4rem)] leading-[1.02] max-w-3xl mx-auto mt-3 mb-9">
-            Clear mission. Verified people.
-            <br />
-            <em className="italic">Real</em> collaboration.
-          </h2>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href="/feed"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
-            >
-              Explore RIVQ Feed <ArrowRight className="w-4 h-4" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => handleSignIn("signup")}
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-sm font-medium transition-colors cursor-pointer"
-            >
-              Sign In with Google
-            </button>
-          </div>
-        </section>
-      </main>
-
-      {/* Editorial Footer */}
-      <footer className="border-t border-[var(--border-default)] bg-[var(--bg-canvas)]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-14 pb-10">
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.8fr] gap-12 pb-12 border-b border-[var(--border-default)]">
-            <div>
-              <div className="font-editorial font-semibold text-5xl tracking-[0.14em] mb-3">
-                XYRO
-              </div>
-              <p className="text-sm text-[var(--text-secondary)] max-w-xs leading-relaxed">
-                Building high-trust discovery and collaboration products for hackathons, research,
-                and solo builders. Home of <strong className="text-[var(--text-primary)]">RIVQ</strong>.
-              </p>
-              <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] mt-4">
-                <Shield className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                <span>Google OAuth verified. Direct Gmail only.</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 text-sm">
-              <div className="flex flex-col gap-2.5">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
-                  COMPANY
-                </span>
-                <a href="#what-we-do" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  What We Do
-                </a>
-                <a href="#why-this-app" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Why RIVQ
-                </a>
-                <a href="#leadership" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Leadership
-                </a>
-                <a href="#contact" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Contact
-                </a>
+                <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] mt-4">
+                  <Shield className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span>Google OAuth verified. Direct Gmail only.</span>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-2.5">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
-                  PLATFORM
-                </span>
-                <Link href="/feed" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Feed &amp; Search
-                </Link>
-                <Link href="/people" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Find Squadmates
-                </Link>
-                <Link href="/how-it-works" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  How It Works
-                </Link>
-                <Link href="/about" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  About
-                </Link>
-              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 text-sm">
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
+                    COMPANY
+                  </span>
+                  <a href="#what-we-do" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    What We Do
+                  </a>
+                  <a href="#why-this-app" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Why RIVQ
+                  </a>
+                  <a href="#leadership" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Leadership
+                  </a>
+                  <a href="#contact" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Contact
+                  </a>
+                </div>
 
-              <div className="flex flex-col gap-2.5">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
-                  SUPPORT
-                </span>
-                <Link href="/faq" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  FAQ
-                </Link>
-                <Link href="/support" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Support
-                </Link>
-                <Link href="/report" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Report
-                </Link>
-              </div>
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
+                    PLATFORM
+                  </span>
+                  <Link href="/feed" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Feed &amp; Search
+                  </Link>
+                  <Link href="/people" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Find Squadmates
+                  </Link>
+                  <Link href="/how-it-works" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    How It Works
+                  </Link>
+                  <Link href="/about" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    About
+                  </Link>
+                </div>
 
-              <div className="flex flex-col gap-2.5">
-                <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
-                  LEGAL
-                </span>
-                <Link href="/privacy" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Privacy
-                </Link>
-                <Link href="/terms" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Terms
-                </Link>
-                <Link href="/disclaimers" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Disclaimers
-                </Link>
-                <Link href="/guidelines" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                  Guidelines
-                </Link>
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
+                    SUPPORT
+                  </span>
+                  <Link href="/faq" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    FAQ
+                  </Link>
+                  <Link href="/support" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Support
+                  </Link>
+                  <Link href="/report" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Report
+                  </Link>
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-editorial-mono text-[10px] tracking-[0.16em] uppercase text-[var(--text-tertiary)] mb-1">
+                    LEGAL
+                  </span>
+                  <Link href="/privacy" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Privacy
+                  </Link>
+                  <Link href="/terms" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Terms
+                  </Link>
+                  <Link href="/disclaimers" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Disclaimers
+                  </Link>
+                  <Link href="/guidelines" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                    Guidelines
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 font-editorial-mono text-[11px] text-[var(--text-tertiary)]">
-            <span>© {new Date().getFullYear()} XYRO · synqsquad.vercel.app</span>
-            <span>Founded by Rajnish Singh · Co-founded by Ashish &amp; Yugansh</span>
+            <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 font-editorial-mono text-[11px] text-[var(--text-tertiary)]">
+              <span>© {new Date().getFullYear()} XYRO · synqsquad.vercel.app</span>
+              <span>Founded by Rajnish Singh · Co-founded by Ashish &amp; Yugansh</span>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
 
-      {/* Existing Google OAuth Modal */}
-      <GoogleAuthModal />
-    </div>
+        {/* Existing Google OAuth Modal */}
+        <GoogleAuthModal />
+      </div>
+    </MotionConfig>
   );
 }
