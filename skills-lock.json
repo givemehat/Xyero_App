@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "affectui": {
+      "commit": "56584e1463c86174d9d205862347fe1eaefc5ab2",
+      "computedHash": "9490a49f6d963c229132c6484c1264cfda65737ca2143ce1567821b77148e803",
+      "skillPath": "skills/affectui/SKILL.md",
+      "source": "flohoeller/affectui",
+      "sourceType": "github"
+    },
+    "transitions-dev": {
+      "commit": "c9e195088f3d7018d29f859e0e6d1d7d8634355a",
+      "computedHash": "e305ce269cd8463d75195dcb15cb5c82258f6d462284213fd1a213532b24eb2d",
+      "skillPath": "skills/transitions-dev/SKILL.md",
+      "source": "jakubantalik/transitions.dev",
+      "sourceType": "github"
+    },
+    "transitions-polish": {
+      "commit": "c9e195088f3d7018d29f859e0e6d1d7d8634355a",
+      "computedHash": "37a0842bfb0d9778b9a01fdd83947749476a9549addc60b31c9b8bfe2b2d9aae",
+      "skillPath": "skills/transitions-polish/SKILL.md",
+      "source": "jakubantalik/transitions.dev",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
