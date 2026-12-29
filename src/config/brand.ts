@@ -20,11 +20,28 @@ export const BRAND_CONFIG = {
   androidPackageName: "com.rivq.app",
   supportEmail: "crickeoperations@gmail.com",
   grievanceEmail: "crickeoperations@gmail.com",
+  adminEmails: [
+    "rajnishsingh.work@gmail.com",
+    "rajnisihsingh@gmail.com",
+    "crickeoperations@gmail.com",
+    "armanashkumar123@gmail.com",
+  ],
   themeColor: "#0c0e12",
   storagePrefix: "rivq",
   authEventName: "rivq_auth_change",
   legacyStoragePrefix: "synqsquad",
   legacyAuthEventName: "synqsquad_auth_change",
 } as const;
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  const envAdmins = (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const defaultAdmins = BRAND_CONFIG.adminEmails.map((e) => e.toLowerCase());
+  return defaultAdmins.includes(normalized) || envAdmins.includes(normalized);
+}
 
 export default BRAND_CONFIG;
