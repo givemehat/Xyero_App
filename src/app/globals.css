@@ -117,6 +117,31 @@ body {
   mix-blend-mode: normal;
 }
 
+/* Subtle editorial shimmer sweep inspired by @beui/text-shimmer */
+@keyframes xyroShimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.xyro-shimmer {
+  background: linear-gradient(
+    90deg,
+    #8c6239 0%,
+    #f4f0ea 45%,
+    #c49a72 55%,
+    #8c6239 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: xyroShimmer 5.5s linear infinite;
+}
+
 /* Accessible focus ring */
 :focus-visible {
   outline: 2px solid var(--accent-primary);

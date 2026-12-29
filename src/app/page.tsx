@@ -28,6 +28,10 @@ import {
 } from "@/components/EditorialMotion";
 import { XyroCommandPalette } from "@/components/XyroCommandPalette";
 import { ThemeSwitchRise } from "@/components/ui/ThemeSwitchRise";
+import { AvatarGroup } from "@/components/ui/AvatarGroup";
+import { ActivityHeatmap } from "@/components/ui/ActivityHeatmap";
+import { DonutChart } from "@/components/ui/DonutChart";
+import { CookieConsent } from "@/components/ui/CookieConsent";
 
 export default function XyroLandingPage() {
   const router = useRouter();
@@ -198,7 +202,7 @@ export default function XyroLandingPage() {
                     initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.65, delay: 0.2, ease: EASE_EDITORIAL }}
-                    className="font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--accent-primary)] mb-3"
+                    className="font-editorial-mono text-[11px] tracking-[0.18em] uppercase mb-3 xyro-shimmer w-fit"
                   >
                     What Xyro Does
                   </motion.p>
@@ -267,6 +271,15 @@ export default function XyroLandingPage() {
                   >
                     Explore the company first · Click Explore or Sign In to enter the live directory
                   </motion.p>
+
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.65, delay: 0.62, ease: EASE_EDITORIAL }}
+                    className="mt-6"
+                  >
+                    <AvatarGroup />
+                  </motion.div>
                 </div>
 
                 <motion.aside
@@ -517,6 +530,10 @@ export default function XyroLandingPage() {
                     </span>
                   </motion.article>
                 ))}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                <ActivityHeatmap />
+                <DonutChart />
               </div>
             </div>
           </section>
@@ -1374,6 +1391,9 @@ export default function XyroLandingPage() {
           onClose={() => setCmdOpen(false)}
           onOpenAuth={() => handleSignIn("signup")}
         />
+
+        {/* Cookie & Privacy Consent Toast */}
+        <CookieConsent />
 
         {/* Existing Google OAuth Modal */}
         <GoogleAuthModal />
