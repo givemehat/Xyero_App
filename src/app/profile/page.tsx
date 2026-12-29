@@ -28,6 +28,8 @@ import {
   Inbox,
 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { ProfileRating } from "@/components/ui/ProfileRating";
+import { OnboardingChecklist } from "@/components/ui/OnboardingChecklist";
 
 const SUGGESTED_SKILLS = [
   "Next.js",
@@ -511,6 +513,9 @@ export default function ProfilePage() {
                   {" • "}
                   <span>{editCollege || "Independent"}</span>
                 </p>
+                <div className="mt-2">
+                  <ProfileRating value={4.8} count={contactedList.length || 1} readOnly label="Profile reputation" />
+                </div>
               </div>
             </div>
 
@@ -577,6 +582,9 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
+
+        {/* Onboarding Checklist */}
+        <OnboardingChecklist />
 
         {/* Tab Controls */}
         <div className="flex border-b border-[var(--border-default)] gap-4 sm:gap-6 text-xs font-medium overflow-x-auto">

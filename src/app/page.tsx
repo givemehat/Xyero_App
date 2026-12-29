@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import {
-  Sun,
-  Moon,
   ArrowRight,
   ArrowDown,
   ArrowUp,
@@ -20,7 +18,6 @@ import {
   Search,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useTheme } from "@/context/ThemeContext";
 import { GoogleAuthModal } from "@/components/GoogleAuthModal";
 import { VantaHeroBackground } from "@/components/VantaHeroBackground";
 import {
@@ -30,11 +27,11 @@ import {
   ScrollProgressBar,
 } from "@/components/EditorialMotion";
 import { XyroCommandPalette } from "@/components/XyroCommandPalette";
+import { ThemeSwitchRise } from "@/components/ui/ThemeSwitchRise";
 
 export default function XyroLandingPage() {
   const router = useRouter();
   const { user, openAuthModal } = useAuth();
-  const { resolvedTheme, toggleTheme } = useTheme();
   const [activeMode, setActiveMode] = useState<"requisitions" | "people">("requisitions");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
@@ -149,14 +146,7 @@ export default function XyroLandingPage() {
                 </kbd>
               </button>
 
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
-                className="w-9 h-9 rounded-full border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-highlight)] transition-colors cursor-pointer"
-              >
-                {resolvedTheme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
+              <ThemeSwitchRise />
 
               <button
                 type="button"

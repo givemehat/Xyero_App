@@ -110,6 +110,13 @@ body {
   font-weight: 600;
 }
 
+/* View Transition animation support for ThemeSwitchRise */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 /* Accessible focus ring */
 :focus-visible {
   outline: 2px solid var(--accent-primary);

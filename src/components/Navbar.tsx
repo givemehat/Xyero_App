@@ -2,10 +2,10 @@
 
 import React from "react";
 import Link from "next/link";
-import { Plus, Sun, Moon, Loader2 } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useTheme } from "@/context/ThemeContext";
 import { Avatar } from "@/components/Avatar";
+import { ThemeSwitchRise } from "@/components/ui/ThemeSwitchRise";
 
 interface NavbarProps {
   onOpenCreate: () => void;
@@ -16,7 +16,6 @@ interface NavbarProps {
 
 export function Navbar({ onOpenCreate, onOpenProfile, activeTab, setActiveTab }: NavbarProps) {
   const { user, openAuthModal, isLoggingIn } = useAuth();
-  const { resolvedTheme, toggleTheme } = useTheme();
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[var(--border-default)] bg-[var(--bg-canvas)]/90 backdrop-blur-md transition-colors">
@@ -69,19 +68,8 @@ export function Navbar({ onOpenCreate, onOpenProfile, activeTab, setActiveTab }:
 
         {/* Right Action Cluster */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Persistent Theme Toggle */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors"
-          >
-            {resolvedTheme === "dark" ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
-          </button>
+          {/* Animated Theme Switch (Rise View Transition) */}
+          <ThemeSwitchRise className="w-8 h-8" />
 
           {/* Post Requirement Button */}
           <button
