@@ -86,7 +86,7 @@ export function XyroCommandPalette({ open, onClose, onOpenAuth }: XyroCommandPal
       },
       {
         id: "what-we-do",
-        label: "What Xyro Does",
+        label: "What Xyero Does",
         group: "Navigate",
         hint: "01",
         icon: <ArrowRight className="w-4 h-4" />,
@@ -97,7 +97,7 @@ export function XyroCommandPalette({ open, onClose, onOpenAuth }: XyroCommandPal
       },
       {
         id: "compare",
-        label: "Why Xyro Beats Alternatives",
+        label: "Why Xyero Beats Alternatives",
         group: "Navigate",
         hint: "04",
         icon: <ArrowRight className="w-4 h-4" />,
@@ -246,7 +246,7 @@ export function XyroCommandPalette({ open, onClose, onOpenAuth }: XyroCommandPal
             </div>
 
             <div className="flex items-center justify-between px-4 py-2 border-t border-[var(--border-default)] bg-[var(--bg-surface)] font-editorial-mono text-[10px] text-[var(--text-tertiary)]">
-              <span>XYRO COMMAND</span>
+              <span>XYERO COMMAND</span>
               <span>ESC TO CLOSE</span>
             </div>
           </motion.div>

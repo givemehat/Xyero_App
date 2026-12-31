@@ -13,7 +13,7 @@ interface NodePoint {
 }
 
 /**
- * Interactive Vanta.js NET-inspired canvas background tailored for Xyro's
+ * Interactive Vanta.js NET-inspired canvas background tailored for Xyero's
  * grey, white, black, and warm brown editorial palette.
  * Adapts automatically to light/dark themes and respects prefers-reduced-motion.
  */

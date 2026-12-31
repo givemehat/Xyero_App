@@ -49,7 +49,7 @@ export function CookieConsent() {
           <div className="flex items-start gap-2.5 mb-3">
             <Shield className="w-4 h-4 text-[#c49a72] shrink-0 mt-0.5" />
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed m-0">
-              Xyro uses only essential cookies for Google OAuth sign-in and theme
+              Xyero uses only essential cookies for Google OAuth sign-in and theme
               preferences. Read our{" "}
               <Link href="/privacy" className="text-[var(--text-primary)] underline">
                 Privacy Policy

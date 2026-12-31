@@ -11,7 +11,7 @@ interface PasswordStrengthProps {
 
 /**
  * Reusable password strength meter inspired by @uiarc/password-strength.
- * NOTE: Xyro/RIVQ currently uses Google OAuth only (passwordless).
+ * NOTE: Xyero/RIVQ currently uses Google OAuth only (passwordless).
  * This component is ready for any future email/password flow.
  */
 export function PasswordStrength({ password, className = "" }: PasswordStrengthProps) {

@@ -16,7 +16,7 @@ interface ProfileRatingProps {
 
 /**
  * Interactive profile rating widget inspired by @uiarc/rating.
- * Styled to match Xyro's grey, white, black, and warm bronze palette.
+ * Styled to match Xyero's grey, white, black, and warm bronze palette.
  */
 export function ProfileRating({
   value = 0,

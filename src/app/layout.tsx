@@ -31,11 +31,11 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://synqsquad.vercel.app"),
-  title: "XYRO | Building High-Trust Collaborator Networks — Home of RIVQ",
+  title: "XYERO | Building High-Trust Collaborator Networks — Home of RIVQ",
   description:
-    "Xyro builds quiet, verified collaboration tools for ambitious builders and researchers. Explore who we are, why we built RIVQ, and sign in to access the live directory.",
+    "Xyero builds quiet, verified collaboration tools for ambitious builders and researchers. Explore who we are, why we built RIVQ, and sign in to access the live directory.",
   keywords: [
-    "Xyro",
+    "Xyero",
     "RIVQ",
     "hackathon teammate finder",
     "research collaborator",
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
     "open to collaborate",
     "talent directory",
   ],
-  authors: [{ name: "Rajnish Singh" }, { name: "Xyro Team" }],
+  authors: [{ name: "Rajnish Singh" }, { name: "Xyero Team" }],
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

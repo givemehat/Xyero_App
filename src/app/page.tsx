@@ -100,7 +100,7 @@ export default function XyroLandingPage() {
 
         {/* Top Editorial Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-1 px-4 sm:px-8 py-2 border-b border-[var(--border-default)] font-editorial-mono text-[10px] tracking-[0.15em] uppercase text-[var(--text-secondary)]">
-          <span>XYRO · COMPANY &amp; STUDIO</span>
+          <span>XYERO · COMPANY &amp; STUDIO</span>
           <span>FLAGSHIP PRODUCT: RIVQ (SYNQSQUAD.VERCEL.APP)</span>
           <span>EST. 2026</span>
         </div>
@@ -112,7 +112,7 @@ export default function XyroLandingPage() {
               <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--text-primary)] text-[var(--bg-canvas)] font-editorial font-bold text-lg border border-[var(--border-highlight)] transition-transform duration-300 group-hover:scale-105">
                 X
               </span>
-              <span className="font-editorial font-bold text-xl tracking-[0.18em]">XYRO</span>
+              <span className="font-editorial font-bold text-xl tracking-[0.18em]">XYERO</span>
             </Link>
 
             <nav className="hidden md:flex items-center gap-7 text-[11px] tracking-[0.12em] uppercase text-[var(--text-secondary)]">
@@ -193,7 +193,7 @@ export default function XyroLandingPage() {
                 transition={{ duration: 0.9, delay: 0.08, ease: EASE_EDITORIAL }}
                 className="font-editorial font-semibold text-center leading-[0.84] border-b border-[var(--border-default)] pt-2 pb-[0.14em] mt-1 mb-6 select-none text-[clamp(4.5rem,15vw,11rem)]"
               >
-                XYRO
+                XYERO
               </motion.h1>
 
               <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_0.85fr] gap-10 lg:gap-14 items-start pt-2">
@@ -204,7 +204,7 @@ export default function XyroLandingPage() {
                     transition={{ duration: 0.65, delay: 0.2, ease: EASE_EDITORIAL }}
                     className="font-editorial-mono text-[11px] tracking-[0.18em] uppercase mb-3 xyro-shimmer w-fit"
                   >
-                    What Xyro Does
+                    What Xyero Does
                   </motion.p>
                   <motion.h2
                     initial={{ opacity: 0, y: 20 }}
@@ -222,7 +222,7 @@ export default function XyroLandingPage() {
                     transition={{ duration: 0.7, delay: 0.36, ease: EASE_EDITORIAL }}
                     className="text-[var(--text-secondary)] text-base sm:text-[17px] leading-[1.7] max-w-xl mb-8"
                   >
-                    <strong className="text-[var(--text-primary)] font-semibold">Xyro</strong> is a
+                    <strong className="text-[var(--text-primary)] font-semibold">Xyero</strong> is a
                     product company founded by{" "}
                     <strong className="text-[var(--text-primary)] font-semibold">Rajnish Singh</strong>{" "}
                     to help students, engineers, and researchers find the right collaborator without
@@ -259,7 +259,7 @@ export default function XyroLandingPage() {
                       href="#what-we-do"
                       className="inline-flex items-center gap-1.5 px-4 py-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                     >
-                      About Xyro <ArrowDown className="w-3.5 h-3.5" />
+                      About Xyero <ArrowDown className="w-3.5 h-3.5" />
                     </a>
                   </motion.div>
 
@@ -377,7 +377,7 @@ export default function XyroLandingPage() {
           <div className="border-b border-[var(--border-default)] overflow-hidden py-3.5 whitespace-nowrap">
             <div className="xyro-marquee-track font-editorial-mono text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
               {[
-                "XYRO COMPANY",
+                "XYERO COMPANY",
                 "✦",
                 "HOME OF RIVQ",
                 "✦",
@@ -389,7 +389,7 @@ export default function XyroLandingPage() {
                 "✦",
                 "DIRECT GMAIL HANDOFF",
                 "✦",
-                "XYRO COMPANY",
+                "XYERO COMPANY",
                 "✦",
                 "HOME OF RIVQ",
                 "✦",
@@ -414,7 +414,7 @@ export default function XyroLandingPage() {
                 01 — WHAT WE DO
               </span>
               <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                What Xyro is
+                What Xyero is
                 <br />
                 really <em className="italic">about.</em>
               </h2>
@@ -423,7 +423,7 @@ export default function XyroLandingPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 pt-8 border-t border-[var(--border-default)]">
               <Reveal delay={0.08}>
                 <p className="xyro-dropcap font-editorial text-2xl sm:text-[26px] leading-[1.5] m-0">
-                  Xyro builds focused, high-trust digital products for ambitious people who want to
+                  Xyero builds focused, high-trust digital products for ambitious people who want to
                   ship real work together. We don’t build social feeds designed to waste hours. We
                   design clean discovery tools where verified identity, clear skills, and genuine
                   intent come first.
@@ -439,7 +439,7 @@ export default function XyroLandingPage() {
                 </p>
                 <p>
                   <strong className="text-[var(--text-primary)] font-semibold">
-                    Xyro exists to fix that first step.
+                    Xyero exists to fix that first step.
                   </strong>{" "}
                   Our mission is to give builders a calm, curated ecosystem where every introduction
                   starts with trust and moves straight into real work.
@@ -545,7 +545,7 @@ export default function XyroLandingPage() {
                 03 — OUR FLAGSHIP APP · RIVQ
               </span>
               <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                One Xyro platform.
+                One Xyero platform.
                 <br />
                 <em className="italic">Two</em> ways to connect.
               </h2>
@@ -740,7 +740,7 @@ export default function XyroLandingPage() {
             </AnimatePresence>
           </section>
 
-          {/* Section 04: Why Xyro Beats Alternatives (Competitive Comparison) */}
+          {/* Section 04: Why Xyero Beats Alternatives (Competitive Comparison) */}
           <section
             id="compare"
             className="border-y border-[var(--border-default)] bg-[var(--bg-elevated)] py-20 sm:py-24"
@@ -748,7 +748,7 @@ export default function XyroLandingPage() {
             <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
               <Reveal className="mb-12">
                 <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                  04 — WHY XYRO · RIVQ
+                  04 — WHY XYERO · RIVQ
                 </span>
                 <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
                   Built for the gap
@@ -763,7 +763,7 @@ export default function XyroLandingPage() {
                     <tr className="border-b border-[var(--border-highlight)] font-editorial-mono text-[10px] tracking-[0.14em] uppercase text-[var(--text-tertiary)]">
                       <th className="py-4 px-5 font-medium">Capability</th>
                       <th className="py-4 px-5 font-medium text-[#c49a72] bg-[var(--accent-muted)]">
-                        Xyro · RIVQ
+                        Xyero · RIVQ
                       </th>
                       <th className="py-4 px-5 font-medium">Devpost / Unstop</th>
                       <th className="py-4 px-5 font-medium">Discord / WhatsApp</th>
@@ -867,7 +867,7 @@ export default function XyroLandingPage() {
                   05 — TRUST &amp; GOVERNANCE
                 </span>
                 <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                  How Xyro keeps the
+                  How Xyero keeps the
                   <br />
                   network <em className="italic">clean.</em>
                 </h2>
@@ -893,7 +893,7 @@ export default function XyroLandingPage() {
                   {
                     id: "04 / PERMISSIONS",
                     title: "Minimum OAuth Scopes",
-                    desc: "Xyro never reads, indexes, or sends emails on your behalf. Your inbox stays 100% yours.",
+                    desc: "Xyero never reads, indexes, or sends emails on your behalf. Your inbox stays 100% yours.",
                   },
                 ].map((row, idx) => (
                   <motion.div
@@ -937,7 +937,7 @@ export default function XyroLandingPage() {
                   tag: "FOUNDER & CREATOR",
                   name: "Rajnish Singh",
                   role: "Founder · Product & Vision",
-                  bio: "Founded and built Xyro and its flagship app RIVQ from the ground up — shaping the product philosophy, user experience, and mission to make collaborator discovery calm, verified, and high-signal.",
+                  bio: "Founded and built Xyero and its flagship app RIVQ from the ground up — shaping the product philosophy, user experience, and mission to make collaborator discovery calm, verified, and high-signal.",
                   label: "FOCUS",
                   owns: "Product Vision · Design · Direction",
                   primary: true,
@@ -947,7 +947,7 @@ export default function XyroLandingPage() {
                   tag: "CO-FOUNDER · TECH",
                   name: "Ashish",
                   role: "Co-Founder · Technical Lead",
-                  bio: "Responsible for all technical details across the Xyro ecosystem — system architecture, platform reliability, security standards, Google OAuth verification, and engineering execution.",
+                  bio: "Responsible for all technical details across the Xyero ecosystem — system architecture, platform reliability, security standards, Google OAuth verification, and engineering execution.",
                   label: "OWNS",
                   owns: "Technical Details · Architecture · Security",
                   primary: false,
@@ -957,7 +957,7 @@ export default function XyroLandingPage() {
                   tag: "CO-FOUNDER · BUSINESS",
                   name: "Yugansh",
                   role: "Co-Founder · Business & Growth",
-                  bio: "Handles all business queries, partnerships, hackathon collaborations, institutional outreach, and growth initiatives for Xyro and RIVQ.",
+                  bio: "Handles all business queries, partnerships, hackathon collaborations, institutional outreach, and growth initiatives for Xyero and RIVQ.",
                   label: "OWNS",
                   owns: "Business Queries · Partnerships · Growth",
                   primary: false,
@@ -1064,7 +1064,7 @@ export default function XyroLandingPage() {
                   </p>
                   <a
                     href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-                      "Business Inquiry for Yugansh — Xyro"
+                      "Business Inquiry for Yugansh — Xyero"
                     )}`}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-xs font-medium transition-colors"
                   >
@@ -1090,7 +1090,7 @@ export default function XyroLandingPage() {
                   </p>
                   <a
                     href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-                      "Technical Inquiry for Ashish — Xyro"
+                      "Technical Inquiry for Ashish — Xyero"
                     )}`}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--border-highlight)] hover:border-[var(--text-primary)] text-xs font-medium transition-colors"
                   >
@@ -1108,7 +1108,7 @@ export default function XyroLandingPage() {
                 08 — COMPANY ROADMAP
               </span>
               <h2 className="font-editorial font-medium text-[clamp(2.4rem,4.4vw,3.9rem)] leading-[1.02] tracking-[-0.02em] mt-2">
-                Where Xyro is
+                Where Xyero is
                 <br />
                 <em className="italic">headed</em> next.
               </h2>
@@ -1128,7 +1128,7 @@ export default function XyroLandingPage() {
                 },
                 {
                   phase: "PHASE 03 · VISION",
-                  title: "Xyro Builder Ecosystem",
+                  title: "Xyero Builder Ecosystem",
                   desc: "Campus chapters, verified project track records, and dedicated discovery hubs for flagship global events.",
                 },
               ].map((item, idx) => (
@@ -1173,7 +1173,7 @@ export default function XyroLandingPage() {
               <div className="border-t border-[var(--border-default)]">
                 {[
                   {
-                    q: "Is Xyro & RIVQ free to use?",
+                    q: "Is Xyero & RIVQ free to use?",
                     a: "Yes. Browsing the company overview, exploring open listings, posting team requirements, and connecting on verified Gmail are free for students, developers, and researchers.",
                   },
                   {
@@ -1232,7 +1232,7 @@ export default function XyroLandingPage() {
           <section className="text-center py-24 px-4 sm:px-8 border-t border-[var(--border-default)] bg-[var(--bg-elevated)]">
             <Reveal>
               <span className="font-editorial-mono text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                BUILD WITH XYRO
+                BUILD WITH XYERO
               </span>
               <h2 className="font-editorial font-medium text-[clamp(2.6rem,5vw,4.4rem)] leading-[1.02] max-w-3xl mx-auto mt-3 mb-9">
                 Clear mission. Verified people.
@@ -1268,7 +1268,7 @@ export default function XyroLandingPage() {
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.8fr] gap-12 pb-12 border-b border-[var(--border-default)]">
               <div>
                 <div className="font-editorial font-semibold text-5xl tracking-[0.14em] mb-3">
-                  XYRO
+                  XYERO
                 </div>
                 <p className="text-sm text-[var(--text-secondary)] max-w-xs leading-relaxed">
                   Building high-trust discovery and collaboration products for hackathons, research,
@@ -1360,7 +1360,7 @@ export default function XyroLandingPage() {
             </div>
 
             <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 font-editorial-mono text-[11px] text-[var(--text-tertiary)]">
-              <span>© {new Date().getFullYear()} XYRO · synqsquad.vercel.app</span>
+              <span>© {new Date().getFullYear()} XYERO · synqsquad.vercel.app</span>
               <span>Founded by Rajnish Singh · Co-founded by Ashish &amp; Yugansh</span>
             </div>
           </div>
