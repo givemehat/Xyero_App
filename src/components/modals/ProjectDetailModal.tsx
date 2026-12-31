@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { computeOpenSlots } from '../../lib/engine';
+import { computeOpenSlots, safeUrl } from '../../lib/engine';
 import type { Post, UserPreferences } from '../../types';
 import { ActionButton, GlassSheet, inputCls } from '../LiquidUI';
 
@@ -77,14 +77,14 @@ export function ProjectDetailModal({
           </div>
         )}
 
-        {post.links && post.links.length > 0 && (
+        {post.links && post.links.some((l) => safeUrl(l.url)) && (
           <div className="flex flex-wrap gap-2">
-            {post.links.map((l) => (
+            {post.links.filter((l) => safeUrl(l.url)).map((l) => (
               <a
                 key={l.url}
-                href={l.url}
+                href={safeUrl(l.url)}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-subtle px-3 text-xs font-semibold text-brand hover:bg-raised"
               >
                 {l.label} <ExternalLink className="size-3.5" />

@@ -66,6 +66,9 @@ import { AnimatedBar, AnimatedNumber, NAV_SPRING, ViewTransition } from './compo
 import { ShaderBackdrop } from './components/ShaderBackdrop';
 import { SpotlightCard } from './components/InteractivePrimitives';
 import { CommandPalette } from './components/CommandPalette';
+import { useWorkspaceData } from './hooks/useBackendData';
+import { useAuthSession } from './hooks/useAuthSession';
+import { workerApi } from './lib/workerApi';
 
 // Lazy-loaded route chunks (HomeFeed remains eager for fast first paint)
 const MindMatchView = lazy(() => import('./components/MindMatchView'));
@@ -100,6 +103,7 @@ const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
 const SavedLibraryModal = lazy(() => import('./components/modals/SavedLibraryModal'));
 const NotificationsModal = lazy(() => import('./components/modals/NotificationsModal'));
 const OnboardingModal = lazy(() => import('./components/modals/OnboardingModal'));
+const SignInModal = lazy(() => import('./components/modals/SignInModal'));
 
 const STORAGE_KEY = 'xyero_workspace_v1';
 
@@ -193,10 +197,13 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showWellbeing, setShowWellbeing] = useState(false);
   const [showCommand, setShowCommand] = useState(false);
+  const [showSignIn, setShowSignIn] = useState(false);
   const [activeProject, setActiveProject] = useState<Post | null>(null);
   const [activeBadge, setActiveBadge] = useState<ProofBadge | null>(null);
   const [commentsPost, setCommentsPost] = useState<Post | null>(null);
 
+  const auth = useAuthSession();
+  const syncWarned = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const scrollAnchorY = useRef(0);
   const lastDirection = useRef<'up' | 'down' | null>(null);
@@ -284,6 +291,19 @@ export default function App() {
     );
   };
 
+  // Fire-and-forget Worker sync only when a real Supabase session exists;
+  // demo mode stays fully functional offline / without auth.
+  const syncWrite = (fn: () => Promise<unknown>) => {
+    if (!auth.accessToken) return;
+    void fn().catch((err) => {
+      console.warn('[XYERO] Worker sync failed:', err);
+      if (!syncWarned.current) {
+        syncWarned.current = true;
+        notify('Cloud sync unavailable — changes saved locally');
+      }
+    });
+  };
+
   // Navigate with active-tab tap-to-top
   const navigate = (dest: Destination) => {
     if (dest === active && !viewingPerson) {
@@ -312,19 +332,32 @@ export default function App() {
     [state.profile]
   );
 
+  const { data: liveData } = useWorkspaceData();
+  const mergedPeople = useMemo(
+    () => (liveData?.source === 'supabase' && liveData.people.length > 0 ? liveData.people : SEED_PEOPLE),
+    [liveData]
+  );
+  const mergedPosts = useMemo(() => {
+    if (liveData?.source !== 'supabase' || liveData.posts.length === 0) return state.posts;
+    const liveIds = new Set(liveData.posts.map((p) => p.id));
+    const seedIds = new Set(SEED_POSTS.map((p) => p.id));
+    const localOnly = state.posts.filter((p) => !seedIds.has(p.id) && !liveIds.has(p.id));
+    return [...localOnly, ...liveData.posts];
+  }, [liveData, state.posts]);
+
   const visiblePosts = useMemo(
     () =>
-      state.posts.filter(
+      mergedPosts.filter(
         (p) =>
           !state.hiddenPostIds.includes(p.id) &&
           !state.blockedPersonIds.includes(p.author.id)
       ),
-    [state.posts, state.hiddenPostIds, state.blockedPersonIds]
+    [mergedPosts, state.hiddenPostIds, state.blockedPersonIds]
   );
 
   const visiblePeople = useMemo(
-    () => SEED_PEOPLE.filter((p) => !state.blockedPersonIds.includes(p.id)),
-    [state.blockedPersonIds]
+    () => mergedPeople.filter((p) => !state.blockedPersonIds.includes(p.id)),
+    [mergedPeople, state.blockedPersonIds]
   );
 
   const pendingInviteCount = state.invites.filter((i) => i.status === 'Pending').length;
@@ -335,16 +368,19 @@ export default function App() {
 
   const showRightRail = active === 'Home';
 
-  // Delta comment count beyond seed baseline so HomeFeed counts stay accurate after add/delete
+  // Delta comment count beyond seed baseline for local/seed posts only;
+  // live Supabase posts already carry authoritative server commentCount.
   const commentCounts = useMemo(() => {
     const out: Record<string, number> = {};
+    const liveIds = new Set(liveData?.posts.map((p) => p.id) ?? []);
     for (const post of state.posts) {
+      if (liveIds.has(post.id)) continue;
       const visibleNow = countPostComments(state.commentsNormalized, post.id, state.blockedPersonIds);
       const base = seedCommentTotals[post.id] ?? 0;
       out[post.id] = Math.max(0, visibleNow - base);
     }
     return out;
-  }, [state.posts, state.commentsNormalized, state.blockedPersonIds, seedCommentTotals]);
+  }, [state.posts, state.commentsNormalized, state.blockedPersonIds, seedCommentTotals, liveData]);
 
   // Handlers
   const handleSendCollabRequest = (person: Person) => {
@@ -446,8 +482,21 @@ export default function App() {
 
   // Normalized Comment Handlers
   const handleCommitComment = async (comment: CommentNode) => {
-    // Brief micro-latency simulates real idempotent server round-trip so useOptimistic shows cleanly
-    await new Promise((resolve) => setTimeout(resolve, 260));
+    if (auth.accessToken) {
+      await workerApi.postComment(
+        {
+          client_id: comment.id,
+          listing_id: comment.postId,
+          parent_id: comment.parentId,
+          body: comment.text,
+          reply_to_handle: comment.replyToHandle,
+        },
+        auth.accessToken
+      );
+    } else {
+      // Brief micro-latency simulates a server round-trip so useOptimistic shows cleanly in demo mode
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    }
     setState((prev) => {
       if (prev.commentsNormalized.byId[comment.id]) return prev;
       const existingIds = prev.commentsNormalized.idsByPost[comment.postId] ?? [];
@@ -739,6 +788,26 @@ export default function App() {
                 <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-danger ring-2 ring-panel" />
               )}
             </button>
+            {auth.configured && (
+              auth.session ? (
+                <button
+                  type="button"
+                  onClick={() => void auth.signOut().then(() => notify('Signed out — demo mode'))}
+                  title={auth.session.user.email ?? auth.userId ?? 'Signed in'}
+                  className="min-h-10 rounded-xl border border-line bg-subtle px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
+                >
+                  Sign out
+                </button>
+              ) : (
+                <ActionButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowSignIn(true)}
+                >
+                  Sign in
+                </ActionButton>
+              )
+            )}
             <ActionButton
               variant="primary"
               size="sm"
@@ -892,11 +961,13 @@ export default function App() {
               appliedPostIds={state.applications.filter((a) => a.direction === 'outgoing').map((a) => a.projectId)}
               commentCounts={commentCounts}
               viewerId={viewerPerson.id}
-              onToggleLike={(id) =>
-                setState((prev) => ({ ...prev, likedIds: toggleArr(prev.likedIds, id) }))
-              }
+              onToggleLike={(id) => {
+                setState((prev) => ({ ...prev, likedIds: toggleArr(prev.likedIds, id) }));
+                syncWrite(() => workerApi.toggleReaction(id, 'like', auth.accessToken));
+              }}
               onToggleSave={(post) => {
                 setState((prev) => ({ ...prev, savedPostIds: toggleArr(prev.savedPostIds, post.id) }));
+                syncWrite(() => workerApi.toggleSave('listing', post.id, auth.accessToken));
                 notify(state.savedPostIds.includes(post.id) ? 'Removed from saved' : `Saved ${post.projectPid}`);
               }}
               onOpenProject={setActiveProject}
@@ -928,6 +999,7 @@ export default function App() {
           ) : active === 'Mind Match' ? (
             <MindMatchView
               people={visiblePeople}
+              posts={visiblePosts}
               viewerWindow={state.profile.availabilityWindow}
               savedPersonIds={state.savedPersonIds}
               sentInviteIds={state.sentInviteIds}
@@ -938,6 +1010,7 @@ export default function App() {
                   ...prev,
                   savedPersonIds: toggleArr(prev.savedPersonIds, person.id),
                 }));
+                syncWrite(() => workerApi.toggleSave('profile', person.id, auth.accessToken));
                 notify(state.savedPersonIds.includes(person.id) ? 'Removed saved builder' : `Saved ${person.name}`);
               }}
               onOpenPerson={setViewingPerson}
@@ -958,9 +1031,10 @@ export default function App() {
                 setState((prev) => ({ ...prev, joinedHubIds: toggleArr(prev.joinedHubIds, id) }));
                 notify(state.joinedHubIds.includes(id) ? 'Left hub' : 'Joined hub');
               }}
-              onToggleFollow={(id) =>
-                setState((prev) => ({ ...prev, followedIds: toggleArr(prev.followedIds, id) }))
-              }
+              onToggleFollow={(id) => {
+                setState((prev) => ({ ...prev, followedIds: toggleArr(prev.followedIds, id) }));
+                syncWrite(() => workerApi.toggleFollow(id, auth.accessToken));
+              }}
               onOpenProject={setActiveProject}
               onOpenPerson={setViewingPerson}
             />
@@ -1214,6 +1288,13 @@ export default function App() {
               onClose={() => setShowCreate(false)}
               onPublish={(post) => {
                 setState((prev) => ({ ...prev, posts: [post, ...prev.posts] }));
+                syncWrite(() =>
+                  workerApi.appendDoc(
+                    'activity',
+                    { verb: 'project_created', pid: post.projectPid, title: post.title, topic: post.topic },
+                    auth.accessToken
+                  )
+                );
                 setShowCreate(false);
                 navigate('Home');
                 notify(`Published ${post.projectPid} to feed`);
@@ -1278,7 +1359,7 @@ export default function App() {
           {showSaved && (
             <SavedLibraryModal
               savedPosts={state.posts.filter((p) => state.savedPostIds.includes(p.id))}
-              savedPeople={SEED_PEOPLE.filter((p) => state.savedPersonIds.includes(p.id))}
+              savedPeople={mergedPeople.filter((p) => state.savedPersonIds.includes(p.id))}
               prefs={prefs}
               onClose={() => setShowSaved(false)}
               onOpenProject={setActiveProject}
@@ -1352,6 +1433,16 @@ export default function App() {
                 }));
                 notify(`Blocked ${person.name}`);
               }}
+            />
+          )}
+
+          {showSignIn && (
+            <SignInModal
+              prefs={prefs}
+              onClose={() => setShowSignIn(false)}
+              onSignInWithGoogle={auth.signInWithGoogle}
+              onSendEmailCode={auth.sendEmailCode}
+              onVerifyEmailCode={auth.verifyEmailCode}
             />
           )}
 

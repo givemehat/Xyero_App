@@ -10,7 +10,7 @@ import {
   ThumbsDown,
   X,
 } from 'lucide-react';
-import { SEED_HUBS, SEED_POSTS, SUGGESTED_PROMPTS } from '../data/seed';
+import { SEED_HUBS, SUGGESTED_PROMPTS } from '../data/seed';
 import { extractRequirements, rankCandidates } from '../lib/engine';
 import type { GlassStyle, MatchTarget, Person, Post, Requirement } from '../types';
 import { ActionButton, OverlapAvatar, SegmentedTabs, Skeleton, glassClassName, useSpecularPointer } from './LiquidUI';
@@ -90,6 +90,7 @@ export function MindMatchSkeleton() {
 
 export function MindMatchView({
   people,
+  posts,
   viewerWindow,
   savedPersonIds,
   sentInviteIds,
@@ -101,6 +102,7 @@ export function MindMatchView({
   onOpenProject,
 }: {
   people: Person[];
+  posts: Post[];
   viewerWindow: [number, number];
   savedPersonIds: string[];
   sentInviteIds: string[];
@@ -178,7 +180,7 @@ export function MindMatchView({
 
   const matchingTeams = useMemo(() => {
     const q = query.toLowerCase();
-    return SEED_POSTS.filter(
+    return posts.filter(
       (p) =>
         p.roles.length > 0 &&
         (p.title.toLowerCase().includes(q) ||
@@ -186,7 +188,7 @@ export function MindMatchView({
           p.topic.toLowerCase().includes(q) ||
           requirements.some((r) => p.tags.some((t) => t.toLowerCase().includes(r.value.toLowerCase()))))
     );
-  }, [query, requirements]);
+  }, [query, requirements, posts]);
 
   return (
     <div className="animate-arrive space-y-6">
@@ -565,7 +567,7 @@ export function MindMatchView({
 
       {target === 'Teams' && (
         <div className="grid gap-4 md:grid-cols-2">
-          {(matchingTeams.length ? matchingTeams : SEED_POSTS.filter((p) => p.roles.length > 0)).map((post) => (
+          {(matchingTeams.length ? matchingTeams : posts.filter((p) => p.roles.length > 0)).map((post) => (
             <article key={post.id} className="surface-card flex flex-col justify-between gap-3 rounded-[20px] p-5">
               <div>
                 <p className="font-mono text-xs text-brand tabular-nums">{post.projectPid} · {post.topic}</p>

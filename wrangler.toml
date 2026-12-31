@@ -1,0 +1,33 @@
+name = "xyero-app"
+main = "worker/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+binding = "ASSETS"
+
+[vars]
+APP_NAME = "XYERO"
+ANTHROPIC_MODEL = "claude-haiku-5-5"
+MAINTENANCE_MODE = "false"
+# Comma-separated browser origins allowed to call /api/* (never use "*"):
+# ALLOWED_ORIGINS = "https://xyero.app,https://preview.xyero.app"
+
+# Set secrets via `wrangler secret put <NAME>` (never commit values here):
+# - SUPABASE_URL
+# - SUPABASE_ANON_KEY
+# - SUPABASE_SERVICE_ROLE_KEY
+# - ANTHROPIC_API_KEY (optional)
+# Future Option 1 (MongoSocket Durable Object):
+# - MONGODB_URI (Atlas driver connection string; Data API is EOL)
+# [[durable_objects.bindings]]
+# name = "MONGO_SOCKET"
+# class_name = "MongoSocket"
+# [[migrations]]
+# tag = "v1"
+# new_classes = ["MongoSocket"]
+#
+# Custom domain routing (uncomment and set your domain in Cloudflare):
+# routes = [{ pattern = "xyero.app", custom_domain = true }]

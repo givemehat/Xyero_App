@@ -69,6 +69,14 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      // Local dev: proxy /api to `wrangler dev` (port 8787) so the Worker
+      // shares origin with Vite and cookies/CORS stay simple.
+      proxy: {
+        '/api': {
+          target: process.env.VITE_WORKER_URL || 'http://127.0.0.1:8787',
+          changeOrigin: true,
+        },
+      },
       // Allow Cloudflare quick tunnel subdomains for mobile live preview.
       allowedHosts: ['.trycloudflare.com'],
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
