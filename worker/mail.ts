@@ -13,7 +13,7 @@ export async function sendBrevoEmail(
 ): Promise<{ ok: boolean; messageId?: string; error?: string; code?: string }> {
   const apiKey = env.BREVO_API_KEY;
   if (!apiKey) return { ok: false, error: 'BREVO_API_KEY not configured' };
-  const sender = env.BREVO_SENDER ?? 'masterffking543@gmail.com';
+  const sender = env.BREVO_SENDER ?? 'mail@xyero.space';
   try {
     const r = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',

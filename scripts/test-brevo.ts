@@ -15,10 +15,10 @@ const devVars = Object.fromEntries(
     })
 );
 const key = process.env.BREVO_API_KEY ?? devVars.BREVO_API_KEY;
-const sender = process.env.BREVO_SENDER ?? devVars.BREVO_SENDER ?? 'masterffking543@gmail.com';
+const sender = process.env.BREVO_SENDER ?? devVars.BREVO_SENDER ?? 'mail@xyero.space';
 const recipients = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ['masterffking543@gmail.com', 'rajinishsingh@gmail.com'];
+  : ['masterffking543@gmail.com', 'rajnisihsingh@gmail.com'];
 
 if (!key) throw new Error('Missing BREVO_API_KEY in .dev.vars or environment');
 
