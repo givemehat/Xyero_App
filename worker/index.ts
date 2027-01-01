@@ -6,6 +6,14 @@ import { evidenceHash, neutralizeLinks, sanitizePlainText, safeUrl } from './san
 
 export type { Bindings } from './sb';
 
+interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+  passThroughOnException(): void;
+  props: Record<string, unknown>;
+}
+interface ScheduledController { readonly cron: string; readonly scheduledTime: number }
+const defaultCache = () => (caches as unknown as { default: Cache }).default;
+
 /** Atomic Postgres-backed sliding-window rate limit. Returns true when allowed. */
 async function allowRate(
   env: Bindings,
@@ -28,6 +36,28 @@ async function allowRate(
 
 const rateDenied = (c: any, windowSec: number) =>
   c.json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(windowSec) });
+
+/** Workers Cache API with request collapsing for public, PII-free GET responses. */
+async function cachedPublicJson(
+  c: any,
+  key: string,
+  ttlSec: number,
+  loader: () => Promise<unknown>
+): Promise<Response> {
+  const cache = defaultCache();
+  const url = new URL(c.req.url);
+  url.pathname = `/__edge_cache/${encodeURIComponent(key)}`;
+  url.search = '';
+  const request = new Request(url.toString(), { method: 'GET' });
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const data = await loader();
+  const response = c.json(data, 200, {
+    'Cache-Control': `public, max-age=0, s-maxage=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`,
+  });
+  c.executionCtx.waitUntil(cache.put(request, response.clone()));
+  return response;
+}
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -114,11 +144,11 @@ app.get('/api/feed', async (c) => {
   });
   if (cursor) params.set('created_at', `lt.${encodeURIComponent(cursor)}`);
   if (topic && topic !== 'All') params.set('domain_topic', `eq.${encodeURIComponent(topic)}`);
-  const r = await sbFetch(c.env, `/rest/v1/public_listings?${params.toString()}`);
-  if (!r.ok) return c.json({ error: 'Failed to load feed', status: r.status }, 502);
-  const items = (await r.json()) as Array<Record<string, unknown>>;
-  return c.json({ items, count: items.length }, 200, {
-    'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+  return cachedPublicJson(c, `feed:${limit}:${cursor ?? 'p0'}:${topic ?? 'All'}`, 30, async () => {
+    const r = await sbFetch(c.env, `/rest/v1/public_listings?${params.toString()}`);
+    if (!r.ok) throw new Error(`Failed to load feed (${r.status})`);
+    const items = (await r.json()) as Array<Record<string, unknown>>;
+    return { items, count: items.length };
   });
 });
 
@@ -129,10 +159,10 @@ app.get('/api/people', async (c) => {
     sbFetch(c.env, '/rest/v1/public_talent_profiles?select=*&order=created_at.desc&limit=100'),
   ]);
   if (!profRes.ok) return c.json({ error: 'Failed to load builders' }, 502);
-  const profiles = (await profRes.json()) as Array<Record<string, unknown>>;
-  const talents = talentRes.ok ? ((await talentRes.json()) as Array<Record<string, unknown>>) : [];
-  return c.json({ profiles, talents }, 200, {
-    'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
+  return cachedPublicJson(c, 'people:directory', 60, async () => {
+    const profiles = (await profRes.json()) as Array<Record<string, unknown>>;
+    const talents = talentRes.ok ? ((await talentRes.json()) as Array<Record<string, unknown>>) : [];
+    return { profiles, talents };
   });
 });
 
@@ -739,4 +769,31 @@ app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 // Fallback to Cloudflare Static Assets (SPA dist/)
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app;
+/** Scheduled cron jobs: keep-alive, outbox drain, TTL purge, daily counter reconciliation. */
+async function runScheduled(env: Bindings): Promise<void> {
+  const now = new Date();
+  const minute = now.getUTCMinutes();
+  const hour = now.getUTCHours();
+  const post = (path: string, body: unknown) =>
+    sbFetch(env, path, { method: 'POST', useServiceRole: true, body: JSON.stringify(body) }).catch(() => null);
+
+  // Prevent Supabase 7-day / Atlas 30-day inactivity pause.
+  await post('/rest/v1/rpc/keepalive_check', {});
+  // Purge expired doc_store documents (DPDP data minimization).
+  await post('/rest/v1/rpc/purge_expired_docs', {});
+  // Drain transactional outbox in bounded batches.
+  await post('/rest/v1/rpc/drain_outbox', { p_limit: 50 });
+  // Once daily (02:00–02:05 UTC), repair any denormalized counter drift.
+  if (hour === 2 && minute < 5) {
+    await post('/rest/v1/rpc/reconcile_counters', {});
+  }
+}
+
+export default {
+  fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
+    return app.fetch(request, env, ctx);
+  },
+  scheduled(_controller: ScheduledController, env: Bindings, ctx: ExecutionContext) {
+    ctx.waitUntil(runScheduled(env));
+  },
+};

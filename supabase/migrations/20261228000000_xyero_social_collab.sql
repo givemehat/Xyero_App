@@ -1146,24 +1146,32 @@ drop policy if exists "insert_own_follows" on public.follows;
 create policy "insert_own_follows" on public.follows for insert to authenticated
   with check ((select auth.uid())::text = follower_id and not public.is_blocked(follower_id, following_id));
 
+drop policy if exists "own_blocks_select" on public.user_blocks;
 create policy "own_blocks_select" on public.user_blocks for select to authenticated
   using ((select auth.uid())::text in (blocker_id, blocked_id));
+drop policy if exists "own_blocks_delete" on public.user_blocks;
 create policy "own_blocks_delete" on public.user_blocks for delete to authenticated
   using ((select auth.uid())::text = blocker_id);
 
+drop policy if exists "own_mutes_all" on public.muted_items;
 create policy "own_mutes_all" on public.muted_items for all to authenticated
   using ((select auth.uid())::text = user_id)
   with check ((select auth.uid())::text = user_id);
 
+drop policy if exists "own_consents_select" on public.dpdp_consents;
 create policy "own_consents_select" on public.dpdp_consents for select to authenticated
   using ((select auth.uid())::text = user_id);
+drop policy if exists "own_consents_insert" on public.dpdp_consents;
 create policy "own_consents_insert" on public.dpdp_consents for insert to authenticated
   with check ((select auth.uid())::text = user_id and consent_state = 'given');
+drop policy if exists "own_erasure_select" on public.dpdp_erasure_requests;
 create policy "own_erasure_select" on public.dpdp_erasure_requests for select to authenticated
   using ((select auth.uid())::text = user_id);
+drop policy if exists "own_erasure_insert" on public.dpdp_erasure_requests;
 create policy "own_erasure_insert" on public.dpdp_erasure_requests for insert to authenticated
   with check ((select auth.uid())::text = user_id and status = 'open');
 
+drop policy if exists "read_sgi_declarations" on public.sgi_declarations;
 create policy "read_sgi_declarations" on public.sgi_declarations for select using (true);
 
 revoke all on function public.check_rate_limit(text, text, integer, integer) from public, anon, authenticated;
@@ -1182,5 +1190,74 @@ grant execute on function public.delete_comment(text) to authenticated, service_
 grant execute on function public.respond_outreach(text, boolean) to authenticated, service_role;
 grant execute on function public.decide_application(text, text) to authenticated, service_role;
 grant execute on function public.set_user_block(text, boolean) to authenticated, service_role;
+
+-- ----------------------------------------------------------------------------
+-- 9. PHASE 4/5: OUTBOX DRAIN, COUNTER RECONCILIATION & KEEP-ALIVE
+-- ----------------------------------------------------------------------------
+create or replace function public.drain_outbox(p_limit integer default 50)
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_ids bigint[];
+  v_count integer;
+begin
+  select coalesce(array_agg(id), '{}') into v_ids
+  from (
+    select id from public.outbox_events
+    where processed_at is null
+    order by id
+    for update skip locked
+    limit greatest(1, least(200, p_limit))
+  ) s;
+
+  if coalesce(array_length(v_ids, 1), 0) = 0 then return 0; end if;
+
+  update public.outbox_events
+  set processed_at = now(), attempts = attempts + 1
+  where id = any(v_ids);
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+create or replace function public.reconcile_counters()
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_fixed integer := 0;
+begin
+  with actual as (
+    select l.id,
+      (select count(*) from public.post_reactions r where r.listing_id = l.id and r.reaction = 'like')::integer as likes,
+      (select count(*) from public.comments c where c.listing_id = l.id and not c.hidden and not c.deleted)::integer as comments,
+      (select count(*) from public.post_reshares s where s.listing_id = l.id)::integer as reshares,
+      (select count(*) from public.saved_items s where s.target_type = 'listing' and s.target_id = l.id)::integer as saves
+    from public.listings l
+    where l.likes_count <> (select count(*) from public.post_reactions r where r.listing_id = l.id and r.reaction = 'like')
+       or l.comments_count <> (select count(*) from public.comments c where c.listing_id = l.id and not c.hidden and not c.deleted)
+       or l.reshares_count <> (select count(*) from public.post_reshares s where s.listing_id = l.id)
+       or l.saves_count <> (select count(*) from public.saved_items s where s.target_type = 'listing' and s.target_id = l.id)
+    limit 200
+  ), upd as (
+    update public.listings l
+    set likes_count = a.likes, comments_count = a.comments,
+        reshares_count = a.reshares, saves_count = a.saves
+    from actual a
+    where l.id = a.id
+    returning 1
+  )
+  select count(*) into v_fixed from upd;
+  return v_fixed;
+end;
+$$;
+
+create or replace function public.keepalive_check()
+returns boolean language sql security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.users limit 1);
+$$;
+
+revoke all on function public.drain_outbox(integer) from public, anon, authenticated;
+revoke all on function public.reconcile_counters() from public, anon, authenticated;
+revoke all on function public.keepalive_check() from public, anon, authenticated;
+grant execute on function public.drain_outbox(integer) to service_role;
+grant execute on function public.reconcile_counters() to service_role;
+grant execute on function public.keepalive_check() to service_role;
 
 notify pgrst, 'reload schema';

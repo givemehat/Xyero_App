@@ -8,6 +8,9 @@ directory = "./dist"
 not_found_handling = "single-page-application"
 binding = "ASSETS"
 
+[triggers]
+crons = ["*/5 * * * *"]
+
 [vars]
 APP_NAME = "XYERO"
 ANTHROPIC_MODEL = "claude-haiku-5-5"
