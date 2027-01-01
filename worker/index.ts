@@ -19,6 +19,14 @@ const DOC_KINDS = [
   'atc_digest',
 ] as const;
 
+// Security headers + request correlation on every response.
+app.use('*', async (c, next) => {
+  c.header('X-Request-Id', crypto.randomUUID());
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  await next();
+});
+
 // Allowlisted CORS on API routes only; wildcard origins are never trusted for writes.
 app.use('/api/*', async (c, next) => {
   const origin = c.req.header('Origin');
@@ -171,7 +179,7 @@ app.post('/api/comments', async (c) => {
   const parsed = commentSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid comment payload' }, 400);
 
-  const res = await sbFetch(c.env, '/rest/v1/comments', {
+  const res = await sbFetch(c.env, '/rest/v1/comments?on_conflict=client_id', {
     method: 'POST',
     userToken: auth.token,
     headers: { Prefer: 'return=representation,resolution=ignore-duplicates' },
@@ -182,8 +190,22 @@ app.post('/api/comments', async (c) => {
     }),
   });
   if (!res.ok) return c.json({ error: 'Could not save comment' }, 502);
-  const rows = await res.json();
-  return c.json({ comment: Array.isArray(rows) ? rows[0] ?? null : rows }, 201);
+  const rows = (await res.json()) as Array<Record<string, unknown>>;
+  let saved = Array.isArray(rows) ? rows[0] ?? null : null;
+  // Idempotent retry: resolution=ignore-duplicates returns [] on conflict,
+  // so return the canonical existing row to let the client reconcile by client_id.
+  if (!saved) {
+    const existing = await sbFetch(
+      c.env,
+      `/rest/v1/comments?select=*&client_id=eq.${encodeURIComponent(parsed.data.client_id)}&limit=1`,
+      { userToken: auth.token }
+    );
+    if (existing.ok) {
+      const found = (await existing.json()) as Array<Record<string, unknown>>;
+      saved = found[0] ?? null;
+    }
+  }
+  return c.json({ comment: saved }, saved ? 201 : 502);
 });
 
 const saveSchema = z.object({

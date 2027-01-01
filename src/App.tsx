@@ -233,6 +233,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // On sign-out / account switch, drop all browser-local workspace state
+  useEffect(() => {
+    const onSignedOut = () => {
+      setState(loadState());
+      setActive('Home');
+      setViewingPerson(null);
+      setShowSaved(false);
+      setShowNotifications(false);
+      setCommentsPost(null);
+      setActiveProject(null);
+      syncWarned.current = false;
+      notify('Signed out — local workspace cleared');
+    };
+    window.addEventListener('xyero:auth-signed-out', onSignedOut);
+    return () => window.removeEventListener('xyero:auth-signed-out', onSignedOut);
+  }, []);
+
   // Persist state cleanly to localStorage
   useEffect(() => {
     try {
@@ -792,7 +809,7 @@ export default function App() {
               auth.session ? (
                 <button
                   type="button"
-                  onClick={() => void auth.signOut().then(() => notify('Signed out — demo mode'))}
+                  onClick={() => void auth.signOut().catch(() => notify('Sign out failed'))}
                   title={auth.session.user.email ?? auth.userId ?? 'Signed in'}
                   className="min-h-10 rounded-xl border border-line bg-subtle px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
                 >

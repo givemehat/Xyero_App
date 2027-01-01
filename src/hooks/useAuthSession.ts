@@ -18,8 +18,15 @@ export function useAuthSession() {
         setLoading(false);
       }
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (active) setSession(next);
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (!active) return;
+      setSession(next);
+      // Clear browser-local workspace state on sign-out / user switch to prevent
+      // one account's drafts, threads or preferences leaking into another session.
+      if (event === 'SIGNED_OUT') {
+        try { localStorage.removeItem('xyero_workspace_v1'); } catch { /* ignore */ }
+        window.dispatchEvent(new Event('xyero:auth-signed-out'));
+      }
     });
     return () => {
       active = false;

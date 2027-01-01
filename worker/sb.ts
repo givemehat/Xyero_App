@@ -40,7 +40,129 @@ export async function sbFetch(
   });
 }
 
-/** Verify Bearer JWT via Supabase Auth and return the canonical user id. */
+interface JwtHeader {
+  alg?: string;
+  kid?: string;
+  typ?: string;
+}
+
+interface JwtClaims {
+  sub?: string;
+  exp?: number;
+  nbf?: number;
+  iat?: number;
+  iss?: string;
+  aud?: string | string[];
+  role?: string;
+}
+
+interface Jwk extends JsonWebKey {
+  kid?: string;
+}
+
+interface JwksCache {
+  keys: Map<string, Jwk>;
+  fetchedAt: number;
+}
+
+let jwksCache: JwksCache | null = null;
+const JWKS_TTL_MS = 10 * 60_000;
+
+function base64UrlToBytes(value: string): Uint8Array {
+  const pad = value.length % 4 === 0 ? '' : '='.repeat(4 - (value.length % 4));
+  const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+async function loadJwks(base: string, force = false): Promise<Map<string, Jwk>> {
+  if (!force && jwksCache && Date.now() - jwksCache.fetchedAt < JWKS_TTL_MS) {
+    return jwksCache.keys;
+  }
+  const r = await fetch(`${base}/auth/v1/.well-known/jwks.json`, {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!r.ok) throw new Error('JWKS unavailable');
+  const data = (await r.json()) as { keys?: Jwk[] };
+  const keys = new Map<string, Jwk>();
+  for (const key of data.keys ?? []) {
+    if (key.kid) keys.set(key.kid, key);
+  }
+  if (keys.size === 0) throw new Error('Empty JWKS');
+  jwksCache = { keys, fetchedAt: Date.now() };
+  return keys;
+}
+
+/**
+ * Verify Supabase JWT locally against cached JWKS (RS256), checking signature,
+ * expiry, issuer, audience and role. Fails closed on any error.
+ */
+export async function verifySupabaseJwt(
+  env: Bindings,
+  token: string
+): Promise<string | null> {
+  const base = env.SUPABASE_URL?.replace(/\/$/, '');
+  if (!base) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  try {
+    const header = JSON.parse(new TextDecoder().decode(base64UrlToBytes(parts[0]))) as JwtHeader;
+    if (!header.kid || (header.alg !== 'ES256' && header.alg !== 'RS256')) return null;
+
+    let keys = await loadJwks(base);
+    let jwk = keys.get(header.kid);
+    if (!jwk) {
+      keys = await loadJwks(base, true);
+      jwk = keys.get(header.kid);
+    }
+    if (!jwk) return null;
+
+    const isEC = header.alg === 'ES256' && jwk.kty === 'EC';
+    const isRSA = header.alg === 'RS256' && jwk.kty === 'RSA';
+    if (!isEC && !isRSA) return null;
+
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      isEC
+        ? { name: 'ECDSA', namedCurve: 'P-256' }
+        : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const valid = isEC
+      ? await crypto.subtle.verify(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          key,
+          base64UrlToBytes(parts[2]) as unknown as BufferSource,
+          signed
+        )
+      : await crypto.subtle.verify(
+          'RSASSA-PKCS1-v1_5',
+          key,
+          base64UrlToBytes(parts[2]) as unknown as BufferSource,
+          signed
+        );
+    if (!valid) return null;
+
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlToBytes(parts[1]))) as JwtClaims;
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof claims.exp !== 'number' || claims.exp <= now) return null;
+    if (typeof claims.nbf === 'number' && claims.nbf > now) return null;
+    if (claims.iss !== `${base}/auth/v1`) return null;
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes('authenticated')) return null;
+    if (claims.role !== 'authenticated' || typeof claims.sub !== 'string' || !claims.sub) return null;
+    return claims.sub;
+  } catch {
+    return null;
+  }
+}
+
+/** Verify Bearer JWT via cached JWKS and return the canonical user id. */
 export async function requireUserId(
   env: Bindings,
   header: string | undefined
@@ -48,14 +170,8 @@ export async function requireUserId(
   if (!header?.startsWith('Bearer ')) return null;
   const token = header.slice(7).trim();
   if (!token) return null;
-  try {
-    const r = await sbFetch(env, '/auth/v1/user', { userToken: token });
-    if (!r.ok) return null;
-    const user = (await r.json()) as { id?: string };
-    return user.id ? { userId: user.id, token } : null;
-  } catch {
-    return null;
-  }
+  const userId = await verifySupabaseJwt(env, token);
+  return userId ? { userId, token } : null;
 }
 
 /** Allowlisted CORS origin resolution (never wildcard on write routes). */

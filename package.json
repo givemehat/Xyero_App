@@ -10,7 +10,8 @@
     "worker:dev": "wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "verify:rls": "tsx scripts/verify-rls.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
