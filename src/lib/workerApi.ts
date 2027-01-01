@@ -27,6 +27,29 @@ async function workerFetch<T>(
 
 export const workerApi = {
   health: () => workerFetch<{ status: string }>('/health', null),
+  feed: (limit = 50) => workerFetch<{ items: any[]; count: number }>(`/feed?limit=${limit}`, null),
+  people: () => workerFetch<{ profiles: any[]; talents: any[] }>('/people', null),
+  listComments: (listingId: string, limit = 50) =>
+    workerFetch<{ items: any[] }>(`/comments?listing_id=${encodeURIComponent(listingId)}&limit=${limit}`, null),
+  createProject: (input: {
+    title: string; description: string; topic: string; category: string; mode: string;
+    commitment: string; tags: string[]; roles_json: Array<{ name: string; capacity: number; filled: number }>;
+    links_json?: Array<{ label: string; url: string }>;
+    cover_image?: string; cover_title?: string; cover_subtitle?: string; is_sgi_labelled: boolean;
+  }, token: string | null) =>
+    workerFetch<{ project: any }>('/projects', token, { method: 'POST', body: JSON.stringify(input) }),
+  decideApplication: (appId: string, status: 'Shortlisted' | 'Declined', token: string | null) =>
+    workerFetch<{ ok: boolean }>(`/applications/${encodeURIComponent(appId)}/decide`, token, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+  report: (input: {
+    entity_type: 'listing' | 'comment' | 'message' | 'profile';
+    entity_id: string; reason_code: string;
+    priority?: 'legal_order' | 'nudity_impersonation' | 'sgi_takedown' | 'standard';
+    sgi_flag?: boolean;
+  }, token: string | null) =>
+    workerFetch<{ report: any }>('/reports', token, { method: 'POST', body: JSON.stringify(input) }),
   toggleReaction: (listingId: string, reaction: string, token: string | null) =>
     workerFetch<{ active: boolean }>('/reactions/toggle', token, {
       method: 'POST',

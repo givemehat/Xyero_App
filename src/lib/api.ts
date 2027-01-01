@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { workerApi } from './workerApi';
 import { ASSETS } from '../data/seed';
 import type { DomainTopic, Person, Post, ProjectRoleSlot } from '../types';
 
@@ -94,36 +95,48 @@ function hashOverlap(id: string): number {
 }
 
 export async function fetchLiveWorkspaceData(): Promise<{ people: Person[]; posts: Post[]; source: 'supabase' }> {
-  if (!supabase) throw new Error('Supabase client is not configured');
-
-  // Strip email columns explicitly in SELECT so zero PII leaves Supabase
-  const [profRes, talentRes, listRes] = await Promise.all([
-    supabase
-      .from('public_profiles')
-      .select('id,name,role,college,bio,photo,skills,looking_for,created_at')
-      .order('created_at', { ascending: false })
-      .limit(100),
-    supabase
-      .from('public_talent_profiles')
-      .select('id,user_id,display_name,headline,bio,skills,experience_level,availability,github,portfolio,looking_for')
-      .limit(100),
-    supabase
-      .from('public_listings')
-      .select('id,title,description,type,event,deadline,owner_id,owner_name,owner_role,owner_college,owner_photo,skills_needed,slots,total_slots,status,created_at,project_pid,domain_topic,mode,commitment,cover_image,cover_title,cover_subtitle,is_sgi_labelled,roles_json,links_json,likes_count,comments_count')
-      .order('created_at', { ascending: false })
-      .limit(50),
-  ]);
-
-  if (profRes.error) throw profRes.error;
-  if (listRes.error) throw listRes.error;
+  // Prefer the edge-cached Worker API (same-origin in production, /api proxy in dev).
+  // Falls back to direct Supabase safe-view reads if the Worker is unavailable.
+  let profiles: SbPublicProfile[];
+  let talents: SbPublicTalent[];
+  let listings: SbPublicListing[];
+  try {
+    const [feed, people] = await Promise.all([workerApi.feed(50), workerApi.people()]);
+    profiles = people.profiles as SbPublicProfile[];
+    talents = people.talents as SbPublicTalent[];
+    listings = feed.items as SbPublicListing[];
+  } catch {
+    if (!supabase) throw new Error('Supabase client is not configured');
+    const [profRes, talentRes, listRes] = await Promise.all([
+      supabase
+        .from('public_profiles')
+        .select('id,name,role,college,bio,photo,skills,looking_for,created_at')
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('public_talent_profiles')
+        .select('id,user_id,display_name,headline,bio,skills,experience_level,availability,github,portfolio,looking_for')
+        .limit(100),
+      supabase
+        .from('public_listings')
+        .select('id,title,description,type,event,deadline,owner_id,owner_name,owner_role,owner_college,owner_photo,skills_needed,slots,total_slots,status,created_at,project_pid,domain_topic,mode,commitment,cover_image,cover_title,cover_subtitle,is_sgi_labelled,roles_json,links_json,likes_count,comments_count')
+        .order('created_at', { ascending: false })
+        .limit(50),
+    ]);
+    if (profRes.error) throw profRes.error;
+    if (listRes.error) throw listRes.error;
+    profiles = (profRes.data ?? []) as SbPublicProfile[];
+    talents = (talentRes.data ?? []) as SbPublicTalent[];
+    listings = (listRes.data ?? []) as SbPublicListing[];
+  }
 
   const talentByUserId = new Map<string, SbPublicTalent>();
-  for (const t of (talentRes.data ?? []) as SbPublicTalent[]) {
+  for (const t of talents) {
     if (t.user_id) talentByUserId.set(t.user_id, t);
   }
 
   const peopleById = new Map<string, Person>();
-  const people: Person[] = ((profRes.data ?? []) as SbPublicProfile[]).map((p, idx) => {
+  const people: Person[] = profiles.map((p, idx) => {
     const t = talentByUserId.get(p.id);
     const skills = (t?.skills?.length ? t.skills : p.skills) ?? ['Collaboration'];
     const domain = inferDomain(skills, `${p.role} ${t?.headline ?? ''}`);
@@ -161,7 +174,7 @@ export async function fetchLiveWorkspaceData(): Promise<{ people: Person[]; post
     return person;
   });
 
-  const posts: Post[] = ((listRes.data ?? []) as SbPublicListing[]).map((l, idx) => {
+  const posts: Post[] = listings.map((l, idx) => {
     const owner =
       peopleById.get(l.owner_id) ??
       ({

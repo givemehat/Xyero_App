@@ -377,6 +377,56 @@ export default function App() {
     [mergedPeople, state.blockedPersonIds]
   );
 
+  // Hydrate authoritative server comments when a post's drawer opens (authenticated sessions).
+  useEffect(() => {
+    if (!auth.accessToken || !commentsPost) return;
+    let active = true;
+    void workerApi.listComments(commentsPost.id).then(({ items }) => {
+      if (!active || items.length === 0) return;
+      const directory = new Map<string, Person>(visiblePeople.map((p) => [p.id, p]));
+      directory.set(viewerPerson.id, viewerPerson);
+      setState((prev) => {
+        const byId = { ...prev.commentsNormalized.byId };
+        const ids = new Set(prev.commentsNormalized.idsByPost[commentsPost.id] ?? []);
+        const added: string[] = [];
+        for (const row of items) {
+          if (typeof row.id !== 'string' || typeof row.body !== 'string') continue;
+          const author = directory.get(String(row.author_id)) ?? {
+            ...viewerPerson,
+            id: String(row.author_id),
+            name: 'XYERO Builder',
+            username: 'builder',
+          };
+          const existing = byId[row.id];
+          byId[row.id] = {
+            id: row.id,
+            postId: commentsPost.id,
+            parentId: row.parent_id ? String(row.parent_id) : null,
+            author: existing?.author ?? author,
+            text: row.deleted ? '' : String(row.body),
+            createdAt: Date.parse(String(row.created_at)) || Date.now(),
+            editedAt: row.edited_at ? Date.parse(String(row.edited_at)) : undefined,
+            likes: Number(row.likes_count ?? 0),
+            pinned: Boolean(row.pinned),
+            hidden: Boolean(row.hidden),
+            deleted: Boolean(row.deleted),
+            replyToHandle: row.reply_to_handle ? String(row.reply_to_handle) : undefined,
+          };
+          if (!ids.has(row.id)) { ids.add(row.id); added.push(row.id); }
+        }
+        if (!added.length) return prev;
+        return {
+          ...prev,
+          commentsNormalized: {
+            byId,
+            idsByPost: { ...prev.commentsNormalized.idsByPost, [commentsPost.id]: [...ids] },
+          },
+        };
+      });
+    }).catch((err) => console.warn('[XYERO] Comment hydration failed:', err));
+    return () => { active = false; };
+  }, [auth.accessToken, commentsPost?.id, visiblePeople, viewerPerson]);
+
   const pendingInviteCount = state.invites.filter((i) => i.status === 'Pending').length;
   const unreadThreadCount = state.threads.filter((t) => t.unread && t.status !== 'blocked').length;
   const unreadInboxCount = pendingInviteCount + unreadThreadCount;
@@ -446,6 +496,16 @@ export default function App() {
   };
 
   const handleUpdateApplication = (id: string, status: ApplicationStatus) => {
+    const target = state.applications.find((a) => a.id === id);
+    if (auth.accessToken && target) {
+      syncWrite(() =>
+        status === 'Accepted'
+          ? workerApi.acceptApplication(id, target.role, auth.accessToken)
+          : status === 'Shortlisted' || status === 'Declined'
+          ? workerApi.decideApplication(id, status, auth.accessToken)
+          : Promise.resolve({ ok: true })
+      );
+    }
     setState((prev) => {
       const target = prev.applications.find((a) => a.id === id);
       const nextApps = prev.applications.map((a) => (a.id === id ? { ...a, status } : a));
@@ -998,7 +1058,13 @@ export default function App() {
               onOpenPerson={(p) => (p.id === viewerPerson.id ? navigate('Profile') : setViewingPerson(p))}
               onReportPost={(post) => {
                 setState((prev) => ({ ...prev, hiddenPostIds: [...prev.hiddenPostIds, post.id] }));
-                notify(`Reported ${post.projectPid} · hidden from your feed (24h SLA)`);
+                syncWrite(() =>
+                  workerApi.report(
+                    { entity_type: 'listing', entity_id: post.id, reason_code: 'User report', priority: 'standard' },
+                    auth.accessToken
+                  )
+                );
+                notify(`Reported ${post.projectPid} · hidden locally, queued for review`);
               }}
               onBlockUser={(person) => {
                 setState((prev) => ({
@@ -1304,17 +1370,47 @@ export default function App() {
               prefs={prefs}
               onClose={() => setShowCreate(false)}
               onPublish={(post) => {
-                setState((prev) => ({ ...prev, posts: [post, ...prev.posts] }));
-                syncWrite(() =>
-                  workerApi.appendDoc(
-                    'activity',
-                    { verb: 'project_created', pid: post.projectPid, title: post.title, topic: post.topic },
+                if (auth.accessToken) {
+                  void workerApi.createProject(
+                    {
+                      title: post.title,
+                      description: post.description,
+                      topic: post.topic,
+                      category: post.category,
+                      mode: post.mode,
+                      commitment: post.commitment,
+                      tags: post.tags,
+                      roles_json: post.roles.map((r) => ({ name: r.name, capacity: r.capacity, filled: 0 })),
+                      links_json: post.links ?? [],
+                      cover_image: post.coverImage,
+                      cover_title: post.coverTitle,
+                      cover_subtitle: post.coverSubtitle,
+                      is_sgi_labelled: Boolean(post.isSgiLabelled),
+                    },
                     auth.accessToken
-                  )
-                );
-                setShowCreate(false);
-                navigate('Home');
-                notify(`Published ${post.projectPid} to feed`);
+                  ).then(({ project }) => {
+                    const mapped: Post = {
+                      ...post,
+                      id: project.id,
+                      projectPid: project.project_pid,
+                      isSgiLabelled: Boolean(project.is_sgi_labelled),
+                      createdAt: Date.parse(project.created_at) || Date.now(),
+                      timeAgo: 'Just now',
+                    };
+                    setState((prev) => ({ ...prev, posts: [mapped, ...prev.posts.filter((p) => p.id !== post.id)] }));
+                    setShowCreate(false);
+                    navigate('Home');
+                    notify(`Published ${mapped.projectPid} to feed`);
+                  }).catch((err) => {
+                    console.warn('[XYERO] Server project creation failed:', err);
+                    notify('Could not publish to server — try again');
+                  });
+                } else {
+                  setState((prev) => ({ ...prev, posts: [post, ...prev.posts] }));
+                  setShowCreate(false);
+                  navigate('Home');
+                  notify(`Published ${post.projectPid} locally (sign in to sync)`);
+                }
               }}
             />
           )}
