@@ -2,8 +2,32 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { PostgresDocStore, type DocKind } from './doc-store';
 import { requireUserId, resolveAllowedOrigin, sbFetch, type Bindings } from './sb';
+import { evidenceHash, neutralizeLinks, sanitizePlainText, safeUrl } from './sanitize';
 
 export type { Bindings } from './sb';
+
+/** Atomic Postgres-backed sliding-window rate limit. Returns true when allowed. */
+async function allowRate(
+  env: Bindings,
+  actor: string,
+  action: string,
+  max: number,
+  windowSec: number
+): Promise<boolean> {
+  try {
+    const r = await sbFetch(env, '/rest/v1/rpc/check_rate_limit', {
+      method: 'POST',
+      useServiceRole: true,
+      body: JSON.stringify({ p_actor: actor, p_action: action, p_max: max, p_window_sec: windowSec }),
+    });
+    return r.ok && (await r.json()) === true;
+  } catch {
+    return false; // fail closed on rate-limiter failure
+  }
+}
+
+const rateDenied = (c: any, windowSec: number) =>
+  c.json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(windowSec) });
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -123,6 +147,7 @@ app.post('/api/reactions/toggle', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const parsed = reactionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'reaction', 60, 600))) return rateDenied(c, 600);
 
   const r = await sbFetch(c.env, '/rest/v1/rpc/toggle_post_reaction', {
     method: 'POST',
@@ -149,13 +174,15 @@ app.post('/api/reshares/toggle', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const parsed = reshareSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid reshare payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'reshare', 30, 600))) return rateDenied(c, 600);
+  const quote = parsed.data.quote_text ? sanitizePlainText(neutralizeLinks(parsed.data.quote_text), 400) : null;
 
   const r = await sbFetch(c.env, '/rest/v1/rpc/toggle_post_reshare', {
     method: 'POST',
     userToken: auth.token,
     body: JSON.stringify({
       p_listing_id: parsed.data.listing_id,
-      p_quote_text: parsed.data.quote_text ?? null,
+      p_quote_text: quote,
     }),
   });
   if (!r.ok) {
@@ -178,15 +205,21 @@ app.post('/api/comments', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const parsed = commentSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid comment payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'comment', 10, 600))) return rateDenied(c, 600);
+  const cleanBody = sanitizePlainText(parsed.data.body, 2000);
+  if (!cleanBody) return c.json({ error: 'Comment cannot be empty' }, 400);
 
   const res = await sbFetch(c.env, '/rest/v1/comments?on_conflict=client_id', {
     method: 'POST',
     userToken: auth.token,
     headers: { Prefer: 'return=representation,resolution=ignore-duplicates' },
     body: JSON.stringify({
-      ...parsed.data,
+      client_id: parsed.data.client_id,
+      listing_id: parsed.data.listing_id,
       parent_id: parsed.data.parent_id ?? null,
       author_id: auth.userId,
+      body: cleanBody,
+      reply_to_handle: parsed.data.reply_to_handle ? sanitizePlainText(parsed.data.reply_to_handle, 80) : null,
     }),
   });
   if (!res.ok) return c.json({ error: 'Could not save comment' }, 502);
@@ -218,6 +251,7 @@ app.post('/api/saves/toggle', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const parsed = saveSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid save payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'save', 60, 600))) return rateDenied(c, 600);
   const r = await sbFetch(c.env, '/rest/v1/rpc/toggle_saved_item', {
     method: 'POST',
     userToken: auth.token,
@@ -237,6 +271,7 @@ app.post('/api/follows/toggle', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const parsed = followSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid follow payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'follow', 30, 600))) return rateDenied(c, 600);
   const r = await sbFetch(c.env, '/rest/v1/rpc/toggle_follow', {
     method: 'POST',
     userToken: auth.token,
@@ -256,6 +291,7 @@ app.post('/api/applications/accept', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const parsed = acceptSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid application payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'application_decision', 30, 600))) return rateDenied(c, 600);
   const r = await sbFetch(c.env, '/rest/v1/rpc/accept_application', {
     method: 'POST',
     userToken: auth.token,
@@ -309,10 +345,18 @@ app.post('/api/docs/:kind', async (c) => {
   if (!parsed.success || parsed.data.kind !== kind) {
     return c.json({ error: 'Invalid document payload' }, 400);
   }
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'doc_write', 60, 600))) return rateDenied(c, 600);
+  const cleanPayload = JSON.parse(
+    JSON.stringify(parsed.data.payload, (key, value) =>
+      typeof value === 'string' && !key.startsWith('_') && value.length <= 2000
+        ? sanitizePlainText(value, 2000)
+        : value
+    )
+  ) as Record<string, unknown>;
   const doc = await docStore(c.env).append({
     ownerId: auth.userId,
     kind: parsed.data.kind,
-    payload: parsed.data.payload,
+    payload: cleanPayload,
     expiresAt: parsed.data.expires_at ?? null,
     userToken: auth.token,
   });
@@ -328,6 +372,365 @@ app.delete('/api/docs/:kind/:id', async (c) => {
     userToken: auth.token,
   });
   return c.json({ deleted: ok }, ok ? 200 : 404);
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2/3: authoritative write surface, moderation & compliance
+// ---------------------------------------------------------------------------
+const projectSchema = z.object({
+  title: z.string().min(5).max(140),
+  description: z.string().min(20).max(2000),
+  topic: z.string().min(2).max(40),
+  category: z.string().max(40).default('Looking for Teammate'),
+  mode: z.enum(['Remote', 'Hybrid', 'Campus']).default('Hybrid'),
+  commitment: z.string().max(40).default('6-8 hrs/wk'),
+  tags: z.array(z.string().max(30)).max(5).default([]),
+  roles_json: z.array(z.object({
+    name: z.string().min(1).max(80),
+    capacity: z.number().int().min(1).max(10),
+    filled: z.number().int().min(0).max(10).default(0),
+  })).max(4).default([]),
+  links_json: z.array(z.object({ label: z.string().max(60), url: z.string().max(500) })).max(4).default([]),
+  cover_image: z.string().max(500).optional(),
+  cover_title: z.string().max(120).optional(),
+  cover_subtitle: z.string().max(200).optional(),
+  is_sgi_labelled: z.boolean().default(false),
+});
+
+app.post('/api/projects', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = projectSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid project payload' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'project_create', 3, 86400))) return rateDenied(c, 86400);
+  const p = parsed.data;
+  const links = p.links_json
+    .map((l) => ({ label: sanitizePlainText(l.label, 60), url: safeUrl(l.url) }))
+    .filter((l) => l.url);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/create_project_with_outbox', {
+    method: 'POST',
+    userToken: auth.token,
+    body: JSON.stringify({
+      p_title: sanitizePlainText(p.title, 140),
+      p_description: sanitizePlainText(p.description, 2000),
+      p_topic: sanitizePlainText(p.topic, 40),
+      p_category: sanitizePlainText(p.category, 40),
+      p_mode: p.mode,
+      p_commitment: sanitizePlainText(p.commitment, 40),
+      p_tags: p.tags.map((t) => sanitizePlainText(t, 30)),
+      p_roles_json: p.roles_json.map((x) => ({ ...x, name: sanitizePlainText(x.name, 80) })),
+      p_links_json: links,
+      p_cover_image: p.cover_image ? safeUrl(p.cover_image) || null : null,
+      p_cover_title: p.cover_title ? sanitizePlainText(p.cover_title, 120) : null,
+      p_cover_subtitle: p.cover_subtitle ? sanitizePlainText(p.cover_subtitle, 200) : null,
+      p_is_sgi: p.is_sgi_labelled,
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not create project' }, 502);
+  return c.json({ project: await r.json() }, 201);
+});
+
+app.get('/api/comments', async (c) => {
+  const listingId = c.req.query('listing_id');
+  if (!listingId || listingId.length > 120) return c.json({ error: 'listing_id required' }, 400);
+  const limit = z.coerce.number().int().min(1).max(50).safeParse(c.req.query('limit') ?? 30);
+  if (!limit.success) return c.json({ error: 'Invalid limit' }, 400);
+  const cursor = c.req.query('cursor');
+  const params = new URLSearchParams({
+    select: 'id,listing_id,parent_id,body,reply_to_handle,pinned,hidden,deleted,likes_count,edited_at,created_at,author_id',
+    listing_id: `eq.${encodeURIComponent(listingId)}`,
+    order: 'created_at.asc,id.asc',
+    limit: String(limit.data),
+  });
+  if (cursor) params.set('created_at', `gt.${encodeURIComponent(cursor)}`);
+  const r = await sbFetch(c.env, `/rest/v1/comments?${params.toString()}`);
+  if (!r.ok) return c.json({ error: 'Failed to load comments' }, 502);
+  return c.json({ items: await r.json() }, 200, { 'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' });
+});
+
+const commentEditSchema = z.object({ body: z.string().min(1).max(2000) });
+app.patch('/api/comments/:id', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = commentEditSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid comment' }, 400);
+  const body = sanitizePlainText(parsed.data.body, 2000);
+  if (!body) return c.json({ error: 'Comment cannot be empty' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'comment_edit', 20, 600))) return rateDenied(c, 600);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/edit_comment', {
+    method: 'POST',
+    userToken: auth.token,
+    body: JSON.stringify({ p_comment_id: c.req.param('id'), p_body: body }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not edit comment' }, 400);
+  return c.json({ comment: await r.json() });
+});
+
+app.delete('/api/comments/:id', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'comment_delete', 20, 600))) return rateDenied(c, 600);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/delete_comment', {
+    method: 'POST',
+    userToken: auth.token,
+    body: JSON.stringify({ p_comment_id: c.req.param('id') }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not delete comment' }, 400);
+  return c.json({ softDeleted: (await r.json()) as boolean });
+});
+
+const applicationCreateSchema = z.object({
+  listing_id: z.string().min(1).max(120),
+  role_name: z.string().min(1).max(120),
+  pitch: z.string().min(10).max(1000),
+});
+app.post('/api/applications', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = applicationCreateSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid application' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'application_create', 10, 86400))) return rateDenied(c, 86400);
+  const r = await sbFetch(c.env, '/rest/v1/project_applications', {
+    method: 'POST',
+    userToken: auth.token,
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      listing_id: parsed.data.listing_id,
+      role_name: sanitizePlainText(parsed.data.role_name, 120),
+      pitch: sanitizePlainText(neutralizeLinks(parsed.data.pitch), 1000),
+      applicant_id: auth.userId,
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not submit application' }, 400);
+  return c.json({ application: await r.json() }, 201);
+});
+
+app.post('/api/applications/:id/decide', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = z.object({ status: z.enum(['Shortlisted', 'Declined']) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid decision' }, 400);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/decide_application', {
+    method: 'POST',
+    userToken: auth.token,
+    body: JSON.stringify({ p_app_id: c.req.param('id'), p_status: parsed.data.status }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not update application' }, 400);
+  return c.json({ ok: true });
+});
+
+const outreachSchema = z.object({
+  recipient_id: z.string().min(1).max(120),
+  profile_id: z.string().min(1).max(120),
+  listing_id: z.string().max(120).optional(),
+  message: z.string().min(10).max(600),
+});
+app.post('/api/outreach', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = outreachSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid outreach' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'outreach', 10, 86400))) return rateDenied(c, 86400);
+  const clean = sanitizePlainText(neutralizeLinks(parsed.data.message), 600);
+  if (clean.length < 10) return c.json({ error: 'Message too short after sanitization' }, 400);
+  const user = await sbFetch(c.env, `/rest/v1/users?select=name,email&id=eq.${encodeURIComponent(auth.userId)}`, { useServiceRole: true });
+  const rows = (await user.json()) as Array<{ name: string; email: string }>;
+  const r = await sbFetch(c.env, '/rest/v1/outreach', {
+    method: 'POST',
+    useServiceRole: true,
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      id: crypto.randomUUID(),
+      sender_id: auth.userId,
+      sender_name: rows[0]?.name ?? 'XYERO Builder',
+      sender_email: rows[0]?.email ?? 'noreply@xyero.local',
+      recipient_id: parsed.data.recipient_id,
+      recipient_email: 'consent@xyero.local',
+      profile_id: parsed.data.profile_id,
+      listing_id: parsed.data.listing_id ?? null,
+      message: clean,
+      status: 'pending',
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not send outreach', detail: (await r.text()).slice(0, 240) }, 400);
+  return c.json({ outreach: await r.json() }, 201);
+});
+
+app.post('/api/outreach/:id/respond', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = z.object({ accept: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid response' }, 400);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/respond_outreach', {
+    method: 'POST',
+    userToken: auth.token,
+    body: JSON.stringify({ p_outreach_id: c.req.param('id'), p_accept: parsed.data.accept }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not respond to outreach' }, 400);
+  return c.json({ status: await r.json() });
+});
+
+app.get('/api/messages', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const outreachId = c.req.query('outreach_id');
+  if (!outreachId || outreachId.length > 120) return c.json({ error: 'outreach_id required' }, 400);
+  const params = new URLSearchParams({
+    select: 'id,client_id,outreach_id,sender_id,body,attachment_name,created_at',
+    outreach_id: `eq.${encodeURIComponent(outreachId)}`,
+    order: 'created_at.asc',
+    limit: '100',
+  });
+  const r = await sbFetch(c.env, `/rest/v1/messages?${params.toString()}`, { userToken: auth.token });
+  if (!r.ok) return c.json({ error: 'Could not load messages' }, 403);
+  return c.json({ items: await r.json() }, 200, { 'Cache-Control': 'private, no-store' });
+});
+
+app.post('/api/messages', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = z.object({
+    outreach_id: z.string().min(1).max(120),
+    client_id: z.string().min(8).max(80).optional(),
+    body: z.string().min(1).max(2000),
+  }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid message' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'message', 30, 60))) return rateDenied(c, 60);
+  const r = await sbFetch(c.env, '/rest/v1/messages?on_conflict=client_id', {
+    method: 'POST',
+    userToken: auth.token,
+    headers: { Prefer: 'return=representation,resolution=ignore-duplicates' },
+    body: JSON.stringify({
+      id: crypto.randomUUID(),
+      client_id: parsed.data.client_id ?? null,
+      outreach_id: parsed.data.outreach_id,
+      sender_id: auth.userId,
+      body: sanitizePlainText(parsed.data.body, 2000),
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not send message' }, 403);
+  return c.json({ message: await r.json() }, 201);
+});
+
+app.post('/api/blocks', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = z.object({ target_id: z.string().min(1).max(120), block: z.boolean() })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid block payload' }, 400);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/set_user_block', {
+    method: 'POST',
+    userToken: auth.token,
+    body: JSON.stringify({ p_target_id: parsed.data.target_id, p_block: parsed.data.block }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not update block' }, 400);
+  return c.json({ ok: true });
+});
+
+const reportSchema = z.object({
+  entity_type: z.enum(['listing', 'comment', 'message', 'profile']),
+  entity_id: z.string().min(1).max(120),
+  reason_code: z.string().min(3).max(100),
+  priority: z.enum(['legal_order', 'nudity_impersonation', 'sgi_takedown', 'standard']).default('standard'),
+  details: z.string().max(1000).optional(),
+  sgi_flag: z.boolean().default(false),
+});
+const SLA_HOURS: Record<string, number> = {
+  legal_order: 3, nudity_impersonation: 2, sgi_takedown: 36, standard: 7 * 24,
+};
+app.post('/api/reports', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = reportSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid report' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'report', 10, 600))) return rateDenied(c, 600);
+  const p = parsed.data;
+  const slaHours = SLA_HOURS[p.priority];
+  const row = {
+    entity_type: p.entity_type, entity_id: p.entity_id, reported_by: auth.userId,
+    reason_code: sanitizePlainText(p.reason_code, 100), priority: p.priority,
+    sla_due_at: new Date(Date.now() + slaHours * 3600_000).toISOString(),
+    evidence_hash: await evidenceHash({ p, by: auth.userId, at: Date.now() }),
+    sgi_flag: p.sgi_flag,
+  };
+  const r = await sbFetch(c.env, '/rest/v1/moderation_queue', {
+    method: 'POST',
+    useServiceRole: true,
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(row),
+  });
+  if (!r.ok) return c.json({ error: 'Could not file report' }, 502);
+  return c.json({ report: await r.json() }, 201);
+});
+
+app.post('/api/consents', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const parsed = z.object({
+    purpose_code: z.string().min(2).max(60),
+    itemised_data_fields: z.array(z.string().max(60)).max(20).default([]),
+    consent_state: z.enum(['given', 'withdrawn']),
+    withdrawal_method: z.string().max(60).optional(),
+  }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid consent' }, 400);
+  const p = parsed.data;
+  const r = await sbFetch(c.env, '/rest/v1/dpdp_consents', {
+    method: 'POST',
+    userToken: auth.token,
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      user_id: auth.userId,
+      purpose_code: p.purpose_code,
+      itemised_data_fields: p.itemised_data_fields,
+      consent_state: p.consent_state,
+      given_at: p.consent_state === 'given' ? new Date().toISOString() : null,
+      withdrawn_at: p.consent_state === 'withdrawn' ? new Date().toISOString() : null,
+      withdrawal_method: p.withdrawal_method ?? null,
+      evidence_hash: await evidenceHash({ p, by: auth.userId, at: Date.now() }),
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not record consent' }, 400);
+  return c.json({ consent: await r.json() }, 201);
+});
+
+app.get('/api/account/export', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const uid = encodeURIComponent(auth.userId);
+  const sources = ['doc_store', 'comments', 'saved_items', 'follows', 'muted_items', 'notifications', 'project_applications', 'dpdp_consents'];
+  const results = await Promise.all(
+    sources.map(async (table) => {
+      const col = table === 'comments' ? 'author_id' : 'user_id';
+      const r = await sbFetch(c.env, `/rest/v1/${table}?select=*&${col}=eq.${uid}&limit=1000`, { userToken: auth.token });
+      return [table, r.ok ? await r.json() : []] as const;
+    })
+  );
+  return c.json({ exported_at: new Date().toISOString(), user_id: auth.userId, data: Object.fromEntries(results) },
+    200, { 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="xyero-export.json"' });
+});
+
+app.delete('/api/account', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  // DPDP Rule 8(2): 48h pre-erasure notice; revoke consents immediately.
+  await sbFetch(c.env, `/rest/v1/dpdp_consents?user_id=eq.${encodeURIComponent(auth.userId)}&consent_state=eq.given`, {
+    method: 'PATCH', useServiceRole: true,
+    body: JSON.stringify({ consent_state: 'withdrawn', withdrawn_at: new Date().toISOString(), withdrawal_method: 'account_erasure_request' }),
+  });
+  const r = await sbFetch(c.env, '/rest/v1/dpdp_erasure_requests', {
+    method: 'POST', userToken: auth.token,
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      user_id: auth.userId,
+      request_type: 'erasure',
+      pre_erasure_notice_at: new Date(Date.now() + 48 * 3600_000).toISOString(),
+      status: 'open',
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not schedule erasure' }, 502);
+  const rows = (await r.json()) as Array<Record<string, unknown>>;
+  return c.json({ receipt: rows[0] ?? null, note: 'Erasure scheduled after 48h notice; consents revoked immediately.' }, 202);
 });
 
 // Any unmatched /api/* returns JSON 404 (never the SPA index.html).

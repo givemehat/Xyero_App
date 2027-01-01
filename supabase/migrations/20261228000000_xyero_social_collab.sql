@@ -860,4 +860,327 @@ begin
   end loop;
 end $$;
 
+-- ----------------------------------------------------------------------------
+-- 8. PHASE 2/3: SECURITY, RATE LIMITING, COMPLIANCE & WRITE SURFACE
+-- ----------------------------------------------------------------------------
+-- Relax legacy gmail-only email checks to allow institutional emails.
+do $$
+declare r record;
+begin
+  for r in
+    select conrelid::regclass::text as tbl, conname
+    from pg_constraint
+    where conrelid in (
+      'public.users'::regclass, 'public.listings'::regclass,
+      'public.talent_profiles'::regclass, 'public.outreach'::regclass,
+      'public.contacts'::regclass
+    ) and contype = 'c' and pg_get_constraintdef(oid) ilike '%@gmail%'
+  loop
+    execute format('alter table %s drop constraint %I', r.tbl, r.conname);
+  end loop;
+end $$;
+
+-- Atomic sliding-window rate limiting (Postgres-backed on free tier).
+create table if not exists public.rate_events (
+  id bigint generated always as identity primary key,
+  actor text not null,
+  action text not null,
+  occurred_at timestamptz not null default now()
+);
+create index if not exists idx_rate_events_lookup on public.rate_events (actor, action, occurred_at desc);
+
+create or replace function public.check_rate_limit(
+  p_actor text, p_action text, p_max integer, p_window_sec integer
+) returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_count integer;
+begin
+  delete from public.rate_events
+  where actor = p_actor and action = p_action
+    and occurred_at < now() - make_interval(secs => p_window_sec);
+  select count(*) into v_count from public.rate_events
+  where actor = p_actor and action = p_action;
+  if v_count >= p_max then return false; end if;
+  insert into public.rate_events (actor, action) values (p_actor, p_action);
+  return true;
+end;
+$$;
+
+-- Server-side user blocks (keyed by user_id, enforced in RLS/RPCs).
+create table if not exists public.user_blocks (
+  blocker_id text not null references public.users(id) on delete cascade,
+  blocked_id text not null references public.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+create index if not exists idx_user_blocks_blocked on public.user_blocks (blocked_id);
+
+create or replace function public.is_blocked(p_a text, p_b text)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.user_blocks b
+    where (b.blocker_id = p_a and b.blocked_id = p_b)
+       or (b.blocker_id = p_b and b.blocked_id = p_a)
+  );
+$$;
+
+create table if not exists public.muted_items (
+  user_id text not null references public.users(id) on delete cascade,
+  target_type text not null check (target_type in ('listing', 'profile')),
+  target_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, target_type, target_id)
+);
+
+create table if not exists public.outbox_events (
+  id bigint generated always as identity primary key,
+  event_type text not null,
+  payload jsonb not null,
+  created_at timestamptz not null default now(),
+  processed_at timestamptz,
+  attempts integer not null default 0
+);
+create index if not exists idx_outbox_unprocessed on public.outbox_events (id) where processed_at is null;
+
+-- Moderation queue with IT Rules 2026 SLA deadlines.
+create table if not exists public.moderation_queue (
+  id uuid primary key default gen_random_uuid(),
+  entity_type text not null check (entity_type in ('listing','comment','message','profile')),
+  entity_id text not null,
+  reported_by text references public.users(id) on delete set null,
+  reason_code text not null,
+  priority text not null default 'standard'
+    check (priority in ('legal_order','nudity_impersonation','sgi_takedown','standard')),
+  received_at timestamptz not null default now(),
+  sla_due_at timestamptz not null,
+  status text not null default 'open' check (status in ('open','actioned','dismissed')),
+  action_taken text,
+  resolved_at timestamptz,
+  evidence_hash text not null,
+  sgi_flag boolean not null default false
+);
+create index if not exists idx_moderation_sla on public.moderation_queue (status, sla_due_at);
+
+create table if not exists public.sgi_declarations (
+  listing_id text not null references public.listings(id) on delete cascade,
+  declared_by text not null references public.users(id) on delete cascade,
+  declared_sgi boolean not null default false,
+  technical_verification text,
+  declared_at timestamptz not null default now(),
+  primary key (listing_id)
+);
+
+-- DPDP Rules 2025 itemized consent ledger & erasure workflow.
+create table if not exists public.dpdp_consents (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null references public.users(id) on delete cascade,
+  purpose_code text not null,
+  itemised_data_fields text[] not null default '{}',
+  notice_version text not null default 'v1',
+  consent_state text not null check (consent_state in ('given','withdrawn')),
+  given_at timestamptz,
+  withdrawn_at timestamptz,
+  withdrawal_method text,
+  evidence_hash text not null default '',
+  unique (user_id, purpose_code, consent_state)
+);
+
+create table if not exists public.dpdp_erasure_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null references public.users(id) on delete cascade,
+  request_type text not null check (request_type in ('erasure','export','correction','grievance')),
+  requested_at timestamptz not null default now(),
+  pre_erasure_notice_at timestamptz,
+  legal_hold_until timestamptz,
+  status text not null default 'open' check (status in ('open','completed','rejected')),
+  completed_at timestamptz,
+  wiped_collections text[] not null default '{}'
+);
+
+-- Server-issued permanent #XY-XXXXXX project PID.
+create sequence if not exists xyro_pid_seq start 100000;
+create or replace function public.xyro_next_project_pid()
+returns text language sql volatile security definer set search_path = public, pg_temp as $$
+  select '#XY-' || lpad((100000 + ((nextval('xyro_pid_seq') * 482711 + 173207) % 900000))::text, 6, '0');
+$$;
+
+-- Atomic post creation: listing + role slots + SGI declaration + outbox in one TX.
+create or replace function public.create_project_with_outbox(
+  p_title text, p_description text, p_topic text, p_category text,
+  p_mode text, p_commitment text, p_tags text[], p_roles_json jsonb,
+  p_links_json jsonb, p_cover_image text, p_cover_title text,
+  p_cover_subtitle text, p_is_sgi boolean
+) returns public.listings language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid text := (select auth.uid())::text;
+  v_row public.listings;
+  v_pid text;
+begin
+  if v_uid is null then raise exception 'authentication required'; end if;
+  if char_length(p_title) not between 5 and 140 then raise exception 'invalid title length'; end if;
+  if char_length(p_description) not between 20 and 2000 then raise exception 'invalid description length'; end if;
+  if public.is_blocked(v_uid, v_uid) then raise exception 'blocked'; end if;
+
+  v_pid := public.xyro_next_project_pid();
+  insert into public.listings (
+    id, project_pid, owner_id, owner_name, owner_email, type, title, event,
+    description, skills_needed, slots, total_slots, status, expires_at,
+    domain_topic, mode, commitment, cover_image, cover_title, cover_subtitle,
+    is_sgi_labelled, roles_json, links_json
+  ) values (
+    gen_random_uuid()::text, v_pid, v_uid,
+    coalesce((select name from public.users where id = v_uid), 'XYERO Builder'),
+    coalesce((select email from public.users where id = v_uid), 'noreply@xyero.local'),
+    'hackathon', p_title, left(p_title, 80), p_description,
+    coalesce(p_tags, '{}'), 1, 1, 'open', now() + interval '30 days',
+    p_topic, coalesce(p_mode, 'Hybrid'), coalesce(p_commitment, '6-8 hrs/wk'),
+    p_cover_image, p_cover_title, p_cover_subtitle, coalesce(p_is_sgi, false),
+    coalesce(p_roles_json, '[]'::jsonb), coalesce(p_links_json, '[]'::jsonb)
+  ) returning * into v_row;
+
+  if coalesce(p_is_sgi, false) then
+    insert into public.sgi_declarations (listing_id, declared_by, declared_sgi, technical_verification)
+    values (v_row.id, v_uid, true, 'user-declared') on conflict do nothing;
+  end if;
+
+  insert into public.outbox_events (event_type, payload)
+  values ('project_created', jsonb_build_object('listing_id', v_row.id, 'project_pid', v_pid, 'owner_id', v_uid));
+  return v_row;
+end;
+$$;
+
+-- Server-enforced 15-minute comment edit & reply-preserving delete.
+create or replace function public.edit_comment(p_comment_id text, p_body text)
+returns public.comments language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_row public.comments;
+begin
+  select * into v_row from public.comments where id = p_comment_id for update;
+  if not found then raise exception 'comment not found'; end if;
+  if v_row.author_id <> (select auth.uid())::text then raise exception 'not comment author'; end if;
+  if v_row.deleted or v_row.hidden then raise exception 'comment unavailable'; end if;
+  if now() - v_row.created_at > interval '15 minutes' then raise exception 'edit window expired'; end if;
+  if char_length(p_body) not between 1 and 2000 then raise exception 'invalid body'; end if;
+  perform set_config('xyero.moderation', 'true', true);
+  update public.comments set body = p_body, edited_at = now() where id = p_comment_id returning * into v_row;
+  return v_row;
+end;
+$$;
+
+create or replace function public.delete_comment(p_comment_id text)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_row public.comments; v_has_replies boolean;
+begin
+  select * into v_row from public.comments where id = p_comment_id for update;
+  if not found then raise exception 'comment not found'; end if;
+  if v_row.author_id <> (select auth.uid())::text then raise exception 'not comment author'; end if;
+  select exists (select 1 from public.comments where parent_id = p_comment_id) into v_has_replies;
+  perform set_config('xyero.moderation', 'true', true);
+  if v_has_replies then
+    update public.comments set deleted = true, body = '' where id = p_comment_id;
+  else
+    delete from public.comments where id = p_comment_id;
+  end if;
+  return v_has_replies;
+end;
+$$;
+
+-- Consent-gated outreach lifecycle (server-side accept/decline).
+create or replace function public.respond_outreach(p_outreach_id text, p_accept boolean)
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_row public.outreach; v_status text := case when p_accept then 'accepted' else 'declined' end;
+begin
+  select * into v_row from public.outreach where id = p_outreach_id for update;
+  if not found then raise exception 'outreach not found'; end if;
+  if v_row.recipient_id <> (select auth.uid())::text then raise exception 'not recipient'; end if;
+  if v_row.status <> 'pending' then raise exception 'outreach already responded'; end if;
+  update public.outreach set status = v_status, updated_at = now() where id = p_outreach_id;
+  insert into public.outbox_events (event_type, payload)
+  values ('outreach_responded', jsonb_build_object('outreach_id', p_outreach_id, 'status', v_status));
+  return v_status;
+end;
+$$;
+
+-- Application owner decisions (shortlist / decline) via atomic RPC.
+create or replace function public.decide_application(p_app_id text, p_status text)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_app public.project_applications%rowtype;
+begin
+  if p_status not in ('Shortlisted', 'Declined') then raise exception 'invalid status'; end if;
+  select * into v_app from public.project_applications where id = p_app_id for update;
+  if not found then raise exception 'application not found'; end if;
+  if not public.is_listing_owner(v_app.listing_id) then raise exception 'not listing owner'; end if;
+  if v_app.status not in ('New Applications', 'Shortlisted') then raise exception 'invalid transition'; end if;
+  update public.project_applications set status = p_status, updated_at = now() where id = p_app_id;
+end;
+$$;
+
+-- Block / unblock RPCs (server-authoritative, enforced in RLS helpers).
+create or replace function public.set_user_block(p_target_id text, p_block boolean)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid text := (select auth.uid())::text;
+begin
+  if v_uid is null or p_target_id = v_uid then raise exception 'invalid block target'; end if;
+  if p_block then
+    insert into public.user_blocks (blocker_id, blocked_id) values (v_uid, p_target_id) on conflict do nothing;
+  else
+    delete from public.user_blocks where blocker_id = v_uid and blocked_id = p_target_id;
+  end if;
+end;
+$$;
+
+-- RLS for Phase 2/3 tables
+alter table public.rate_events enable row level security;
+alter table public.user_blocks enable row level security;
+alter table public.muted_items enable row level security;
+alter table public.outbox_events enable row level security;
+alter table public.moderation_queue enable row level security;
+alter table public.sgi_declarations enable row level security;
+alter table public.dpdp_consents enable row level security;
+alter table public.dpdp_erasure_requests enable row level security;
+
+-- Tighten RLS with block checks on comments and follows
+drop policy if exists "read_visible_comments" on public.comments;
+create policy "read_visible_comments" on public.comments for select
+  using (not hidden and not public.is_blocked(author_id, (select auth.uid())::text));
+drop policy if exists "insert_own_follows" on public.follows;
+create policy "insert_own_follows" on public.follows for insert to authenticated
+  with check ((select auth.uid())::text = follower_id and not public.is_blocked(follower_id, following_id));
+
+create policy "own_blocks_select" on public.user_blocks for select to authenticated
+  using ((select auth.uid())::text in (blocker_id, blocked_id));
+create policy "own_blocks_delete" on public.user_blocks for delete to authenticated
+  using ((select auth.uid())::text = blocker_id);
+
+create policy "own_mutes_all" on public.muted_items for all to authenticated
+  using ((select auth.uid())::text = user_id)
+  with check ((select auth.uid())::text = user_id);
+
+create policy "own_consents_select" on public.dpdp_consents for select to authenticated
+  using ((select auth.uid())::text = user_id);
+create policy "own_consents_insert" on public.dpdp_consents for insert to authenticated
+  with check ((select auth.uid())::text = user_id and consent_state = 'given');
+create policy "own_erasure_select" on public.dpdp_erasure_requests for select to authenticated
+  using ((select auth.uid())::text = user_id);
+create policy "own_erasure_insert" on public.dpdp_erasure_requests for insert to authenticated
+  with check ((select auth.uid())::text = user_id and status = 'open');
+
+create policy "read_sgi_declarations" on public.sgi_declarations for select using (true);
+
+revoke all on function public.check_rate_limit(text, text, integer, integer) from public, anon, authenticated;
+revoke all on function public.create_project_with_outbox(text, text, text, text, text, text, text[], jsonb, jsonb, text, text, text, boolean) from public, anon, authenticated;
+revoke all on function public.edit_comment(text, text) from public, anon, authenticated;
+revoke all on function public.delete_comment(text) from public, anon, authenticated;
+revoke all on function public.respond_outreach(text, boolean) from public, anon, authenticated;
+revoke all on function public.decide_application(text, text) from public, anon, authenticated;
+revoke all on function public.set_user_block(text, boolean) from public, anon, authenticated;
+revoke all on function public.xyro_next_project_pid() from public, anon, authenticated;
+
+grant execute on function public.check_rate_limit(text, text, integer, integer) to authenticated, service_role;
+grant execute on function public.create_project_with_outbox(text, text, text, text, text, text, text[], jsonb, jsonb, text, text, text, boolean) to authenticated, service_role;
+grant execute on function public.edit_comment(text, text) to authenticated, service_role;
+grant execute on function public.delete_comment(text) to authenticated, service_role;
+grant execute on function public.respond_outreach(text, boolean) to authenticated, service_role;
+grant execute on function public.decide_application(text, text) to authenticated, service_role;
+grant execute on function public.set_user_block(text, boolean) to authenticated, service_role;
+
 notify pgrst, 'reload schema';

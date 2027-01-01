@@ -132,7 +132,7 @@ async function main() {
   check('Duplicate client_id does not create second comment', commentDup.status === 201 && commentDup.data.comment?.id === commentId, `${commentDup.status} ${JSON.stringify(commentDup.data)}`);
 
   const feed = await req(WORKER, 'GET', '/api/feed?limit=3');
-  check('GET /api/feed returns items with public cache headers', feed.status === 200 && Array.isArray(feed.data.items) && feed.headers.get('Cache-Control')?.includes('s-maxage'));
+  check('GET /api/feed returns items with public cache headers', feed.status === 200 && Array.isArray(feed.data.items) && Boolean(feed.headers.get('Cache-Control')?.includes('s-maxage')));
 }
 
 main()
