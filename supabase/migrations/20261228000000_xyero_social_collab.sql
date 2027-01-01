@@ -343,12 +343,14 @@ create view public.public_listings with (security_invoker = false) as
          status, expires_at, created_at, updated_at,
          project_pid, domain_topic, mode, commitment,
          cover_image, cover_title, cover_subtitle, is_sgi_labelled,
+         roles_json, links_json,
          likes_count, comments_count, reshares_count, saves_count
   from public.listings
   where status <> 'hidden';
 
 grant select on public.public_profiles, public.public_talent_profiles, public.public_listings to anon, authenticated;
 revoke select on public.users, public.talent_profiles, public.listings, public.outreach, public.contacts from anon, authenticated;
+revoke all on public.doc_store from anon;
 
 -- ----------------------------------------------------------------------------
 -- 4. ATOMIC COUNTER TRIGGERS (hardened SECURITY DEFINER)
