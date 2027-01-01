@@ -96,6 +96,9 @@ export interface Post {
   coverImage?: string;
   coverTitle?: string;
   coverSubtitle?: string;
+  images?: string[];
+  youtubeUrl?: string;
+  youtubeId?: string;
   hasDemoClip?: boolean;
   demoClipDuration?: string;
   isSgiLabelled?: boolean;
@@ -176,6 +179,8 @@ export interface Thread {
   unread: boolean;
   projectPid?: string;
   projectTitle?: string;
+  isHub?: boolean;
+  hubId?: string;
   messages: Message[];
 }
 
@@ -208,10 +213,10 @@ export interface Notice {
   id: string;
   title: string;
   text: string;
-  category: 'Connections' | 'Applications' | 'Projects' | 'Wellbeing';
+  category: 'Connections' | 'Applications' | 'Projects' | 'Wellbeing' | 'Hubs';
   unread: boolean;
   stamp: number;
-  target: 'inbox' | 'project' | 'applications' | 'profile';
+  target: 'inbox' | 'project' | 'applications' | 'profile' | 'hub';
   refId?: string;
 }
 
@@ -241,6 +246,12 @@ export interface CohortMember {
   isViewer?: boolean;
 }
 
+export type AccentTheme = 'indigo' | 'cyan' | 'emerald' | 'amber' | 'rose';
+export type UiDensity = 'comfortable' | 'compact';
+export type FontScale = 'sm' | 'md' | 'lg';
+export type MotionMode = 'full' | 'reduced';
+export type HeaderBehavior = 'smart' | 'locked';
+
 export interface UserPreferences {
   theme: ThemeMode;
   glassStyle: GlassStyle;
@@ -249,6 +260,18 @@ export interface UserPreferences {
   dailyLimitHours: number; // 2-8
   aiConsentGranted: boolean;
   campusScope: 'Local' | 'Global';
+  accentTheme?: AccentTheme;
+  density?: UiDensity;
+  fontScale?: FontScale;
+  motionMode?: MotionMode;
+  headerBehavior?: HeaderBehavior;
+  hideSgiPosts?: boolean;
+  defaultFeedTab?: 'For You' | 'Following' | 'Projects';
+  hapticSounds?: boolean;
+  breakReminderMinutes?: number;
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: number;
+  quietHoursEnd?: number;
 }
 
 export interface WellbeingState {
@@ -314,5 +337,93 @@ export interface CommentNode {
 export interface NormalizedCommentsState {
   byId: Record<string, CommentNode>;
   idsByPost: Record<string, string[]>;
+}
+
+export type ReportPriority = 'legal_order' | 'nudity_impersonation' | 'sgi_takedown' | 'standard';
+export type ModerationStatus = 'open' | 'actioned' | 'dismissed' | 'restored';
+export type ModerationAction = 'hide' | 'remove' | 'warn' | 'suspend' | 'ban' | 'restore' | 'dismiss';
+
+export interface ModerationItem {
+  id: string;
+  entityType: 'listing' | 'comment' | 'message' | 'profile';
+  entityId: string;
+  targetTitle: string;
+  targetExcerpt: string;
+  targetAuthor: string;
+  reporterName: string;
+  reasonCode: string;
+  details?: string;
+  priority: ReportPriority;
+  status: ModerationStatus;
+  sgiFlag: boolean;
+  createdAt: number;
+  slaDueAt: number;
+  moderatorNote?: string;
+}
+
+export interface ModerationAuditEntry {
+  id: string;
+  queueId: string;
+  action: ModerationAction;
+  actor: string;
+  note: string;
+  at: number;
+}
+
+export interface ConsentRecord {
+  age18Plus: boolean;
+  privacyPolicy: boolean;
+  itemizedMatching: boolean;
+  itemizedAnalytics: boolean;
+  updatedAt: number;
+}
+
+export interface NotificationPrefs {
+  connections: boolean;
+  applications: boolean;
+  projects: boolean;
+  wellbeing: boolean;
+  emailDigest: 'instant' | 'daily' | 'weekly' | 'off';
+}
+
+export type AdminSection =
+  | 'overview'
+  | 'moderation'
+  | 'users'
+  | 'projects'
+  | 'hubs'
+  | 'badges'
+  | 'broadcasts'
+  | 'settings'
+  | 'audit';
+
+export interface AdminConfig {
+  guestModeEnabled: boolean;
+  signupsEnabled: boolean;
+  requireSgiDisclosure: boolean;
+  autoHideReportedPosts: boolean;
+  maintenanceEnabled: boolean;
+  maintenanceMessage: string;
+}
+
+export interface AdminBroadcast {
+  id: string;
+  title: string;
+  text: string;
+  category: Notice['category'];
+  sentBy: string;
+  sentAt: number;
+  audience: 'All Builders' | 'Verified Builders' | 'Campus Hubs';
+}
+
+export interface IssuedBadgeRecord {
+  id: string;
+  userId: string;
+  userName: string;
+  userHandle: string;
+  title: string;
+  proofRef: string;
+  issuedBy: string;
+  issuedAt: number;
 }
 

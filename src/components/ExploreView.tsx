@@ -1,9 +1,9 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { Calendar, CheckCircle2, MapPin, Search, Users, X } from 'lucide-react';
+import { ArrowUpRight, Calendar, CheckCircle2, Lock, MapPin, Search, Users, X } from 'lucide-react';
 import { SEED_EVENTS, SEED_HUBS } from '../data/seed';
 import { computeOpenSlots } from '../lib/engine';
-import type { Person, Post } from '../types';
+import type { CampusEvent, CampusHub, Person, Post } from '../types';
 import { ActionButton, OverlapAvatar, SegmentedTabs, Skeleton, inputCls } from './LiquidUI';
 import { EmptyStateMark, TACTILE_SPRING } from './MotionPrimitives';
 import { KineticHeading, SpotlightCard } from './InteractivePrimitives';
@@ -34,9 +34,13 @@ export function ExploreView({
   joinedHubIds,
   followedIds,
   onToggleHub,
+  onOpenHub,
   onToggleFollow,
   onOpenProject,
   onOpenPerson,
+  hubs: hubsProp = SEED_HUBS,
+  events: eventsProp = SEED_EVENTS,
+  isGuest = false,
 }: {
   campusScope: 'Local' | 'Global';
   onCampusScopeChange: (scope: 'Local' | 'Global') => void;
@@ -45,9 +49,13 @@ export function ExploreView({
   joinedHubIds: string[];
   followedIds: string[];
   onToggleHub: (id: string) => void;
+  onOpenHub?: (hub: CampusHub) => void;
   onToggleFollow: (id: string) => void;
   onOpenProject: (post: Post) => void;
   onOpenPerson: (person: Person) => void;
+  hubs?: CampusHub[];
+  events?: CampusEvent[];
+  isGuest?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -107,12 +115,12 @@ export function ExploreView({
     }
   };
 
-  const hubs = SEED_HUBS.filter((h) => {
+  const hubs = hubsProp.filter((h) => {
     if (campusScope === 'Local' && h.campusScope === 'Global' && !h.anchor) return false;
     return !q || h.name.toLowerCase().includes(q) || h.tagline.toLowerCase().includes(q);
   });
 
-  const events = SEED_EVENTS.filter((e) => {
+  const events = eventsProp.filter((e) => {
     if (campusScope === 'Local' && e.campusScope !== 'Local') return false;
     return !q || e.title.toLowerCase().includes(q) || e.domain.toLowerCase().includes(q);
   });
@@ -261,7 +269,7 @@ export function ExploreView({
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {hubs.map((hub, idx) => {
-              const joined = joinedHubIds.includes(hub.id);
+              const joined = !isGuest && joinedHubIds.includes(hub.id);
               const isHero = idx === 0 && hubs.length >= 3;
               return (
                 <SpotlightCard
@@ -275,28 +283,73 @@ export function ExploreView({
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs text-muted">
                       <span className="font-semibold text-brand">{hub.domain}</span>
-                      <span className="rounded-full border border-line bg-subtle px-2 py-0.5 font-mono text-[11px] tabular-nums">
-                        {hub.members} builders
+                      <span className="font-mono text-[11px] tabular-nums">
+                        {hub.members + (joined ? 1 : 0)} builders
                       </span>
                     </div>
                     <h3 className={`mt-2 font-display font-bold text-ink ${isHero ? 'text-xl' : 'text-lg'}`}>
-                      {hub.name}
+                      {onOpenHub ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenHub(hub)}
+                          className="text-left transition-colors hover:text-brand"
+                        >
+                          {hub.name}
+                        </button>
+                      ) : (
+                        hub.name
+                      )}
                     </h3>
                     <p className="mt-1.5 max-w-[60ch] text-sm leading-relaxed text-muted">{hub.tagline}</p>
                     <p className="mt-3 text-xs font-medium text-mint">{hub.highlight}</p>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-line pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                     <span className="font-mono text-xs text-muted tabular-nums">
                       {hub.activeRequests} open requests
                     </span>
-                    <ActionButton
-                      variant={joined ? 'secondary' : 'primary'}
-                      size="sm"
-                      onClick={() => onToggleHub(hub.id)}
-                    >
-                      {joined ? 'Joined' : 'Join Hub'}
-                    </ActionButton>
+                    <div className="flex items-center gap-2">
+                      {joined ? (
+                        <>
+                          {onOpenHub && (
+                            <ActionButton
+                              variant="primary"
+                              size="sm"
+                              onClick={() => onOpenHub(hub)}
+                            >
+                              Open hub <ArrowUpRight className="size-3.5" />
+                            </ActionButton>
+                          )}
+                          <ActionButton
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onToggleHub(hub.id)}
+                          >
+                            Joined
+                          </ActionButton>
+                        </>
+                      ) : (
+                        <>
+                          {onOpenHub && (
+                            <ActionButton
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onOpenHub(hub)}
+                            >
+                              Preview
+                            </ActionButton>
+                          )}
+                          <ActionButton
+                            variant={isGuest ? 'secondary' : 'primary'}
+                            size="sm"
+                            onClick={() => onToggleHub(hub.id)}
+                          >
+                            {isGuest && <Lock className="size-3.5 text-muted" />}
+                            Join Hub
+                          </ActionButton>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </SpotlightCard>
               );

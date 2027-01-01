@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import {
+  Archive,
   ArrowLeft,
+  Bell,
   Check,
+  Compass,
+  Inbox as InboxIcon,
+  MessageSquare,
   MoreVertical,
   Paperclip,
+  Search,
   Send,
   ShieldBan,
   ShieldCheck,
@@ -17,15 +23,17 @@ import { formatRelativeDate } from '../lib/engine';
 import type {
   ApplicationStatus,
   CollabInvite,
+  Notice,
   Person,
   ProjectApplication,
   Thread,
 } from '../types';
-import { ActionButton, OverlapAvatar, SegmentedTabs, Skeleton } from './LiquidUI';
-import { EmptyStateMark, LiveStatusDot, TACTILE_SPRING } from './MotionPrimitives';
+import { ActivityFeedList } from './ActivityFeedList';
+import { ActionButton, OverlapAvatar, Skeleton } from './LiquidUI';
+import { EmptyStateMark, LiveStatusDot, NAV_SPRING, TACTILE_SPRING } from './MotionPrimitives';
 import { KineticHeading } from './InteractivePrimitives';
 
-type InboxTab = 'Requests' | 'Team Chats' | 'Archive';
+export type InboxTab = 'Requests' | 'Team Chats' | 'Activity' | 'Archive';
 
 function neutralizeLinks(text: string): string {
   return text.replace(/https?:\/\/\S+/gi, '[link removed until accepted]');
@@ -47,7 +55,9 @@ export function InboxView({
   threads,
   invites,
   applications,
+  notices,
   initialTab = 'Requests',
+  initialThreadId,
   onRespondInvite,
   onUpdateApplication,
   onSendMessage,
@@ -57,11 +67,17 @@ export function InboxView({
   onUnblockThread,
   onOpenPerson,
   onOpenProjectByPid,
+  onOpenHub,
+  onOpenNotice,
+  onReadAllNotices,
+  onClearReadNotices,
 }: {
   threads: Thread[];
   invites: CollabInvite[];
   applications: ProjectApplication[];
+  notices: Notice[];
   initialTab?: InboxTab;
+  initialThreadId?: string | null;
   onRespondInvite: (id: string, accepted: boolean) => void;
   onUpdateApplication: (id: string, status: ApplicationStatus) => void;
   onSendMessage: (personId: string, text: string, attachment?: string) => void;
@@ -71,12 +87,17 @@ export function InboxView({
   onUnblockThread: (personId: string) => void;
   onOpenPerson: (person: Person) => void;
   onOpenProjectByPid: (pid: string) => void;
+  onOpenHub?: (hubId: string) => void;
+  onOpenNotice: (n: Notice) => void;
+  onReadAllNotices: () => void;
+  onClearReadNotices?: () => void;
 }) {
   const [tab, setTab] = useState<InboxTab>(initialTab);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(
-    threads.find((t) => t.status === 'connected')?.person.id ?? null
+    initialThreadId ?? threads.find((t) => t.status === 'connected')?.person.id ?? null
   );
-  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [threadQuery, setThreadQuery] = useState('');
+  const [mobileChatOpen, setMobileChatOpen] = useState(Boolean(initialThreadId && initialTab === 'Team Chats'));
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -85,6 +106,18 @@ export function InboxView({
   const [attachment, setAttachment] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (initialThreadId) {
+      setSelectedPersonId(initialThreadId);
+      setTab('Team Chats');
+      if (isMobile) setMobileChatOpen(true);
+    }
+  }, [initialThreadId, isMobile]);
 
   useVisualViewportInset(tab === 'Team Chats');
 
@@ -114,9 +147,22 @@ export function InboxView({
   const archivedApps = applications.filter(
     (a) => a.status === 'Accepted' || a.status === 'Declined'
   );
-  const visibleThreads = threads.filter((t) =>
-    tab === 'Archive' ? t.status === 'blocked' : t.status !== 'blocked'
-  );
+  const unreadChatCount = threads.filter((t) => t.status !== 'blocked' && t.unread).length;
+  const unreadNoticeCount = notices.filter((n) => n.unread).length;
+  const requestBadge = pendingInvites.length + activeApps.filter((a) => a.direction === 'incoming').length;
+
+  const tq = threadQuery.trim().toLowerCase();
+  const visibleThreads = threads.filter((t) => {
+    const statusOk = tab === 'Archive' ? t.status === 'blocked' : t.status !== 'blocked';
+    if (!statusOk) return false;
+    if (!tq || tab === 'Archive') return true;
+    return (
+      t.person.name.toLowerCase().includes(tq) ||
+      (t.projectTitle ?? '').toLowerCase().includes(tq) ||
+      t.messages.some((msg) => msg.text.toLowerCase().includes(tq))
+    );
+  });
+
   const activeThread =
     threads.find((t) => t.person.id === selectedPersonId) ?? visibleThreads[0] ?? null;
 
@@ -150,23 +196,44 @@ export function InboxView({
           </button>
           <button
             type="button"
-            onClick={() => onOpenPerson(activeThread.person)}
+            onClick={() => {
+              if (activeThread.isHub && activeThread.hubId && onOpenHub) {
+                onOpenHub(activeThread.hubId);
+              } else {
+                onOpenPerson(activeThread.person);
+              }
+            }}
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 py-0.5 text-left transition-colors hover:bg-subtle/60"
           >
-            <OverlapAvatar
-              src={activeThread.person.photo}
-              name={activeThread.person.name}
-              size={38}
-            />
+            {activeThread.isHub ? (
+              <span className="grid size-[38px] shrink-0 place-items-center rounded-full border border-warning/40 bg-warning/15 text-warning">
+                <Compass className="size-4" />
+              </span>
+            ) : (
+              <OverlapAvatar
+                src={activeThread.person.photo}
+                name={activeThread.person.name}
+                size={38}
+              />
+            )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-display text-sm font-bold leading-tight text-ink">
-                {activeThread.person.name}
-              </p>
-              {activeThread.projectPid && (
-                <p className="mt-0.5 truncate font-mono text-[11px] leading-tight text-brand tabular-nums">
-                  {activeThread.projectPid} · {activeThread.projectTitle}
+              <div className="flex items-center gap-1.5">
+                <p className="truncate font-display text-sm font-bold leading-tight text-ink">
+                  {activeThread.person.name}
                 </p>
-              )}
+                {activeThread.isHub && (
+                  <span className="shrink-0 font-mono text-[10px] font-semibold uppercase text-warning">
+                    Hub
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate font-mono text-[11px] leading-tight text-brand tabular-nums">
+                {activeThread.isHub
+                  ? 'Community channel · Tap to open hub page'
+                  : activeThread.projectPid
+                  ? `${activeThread.projectPid} · ${activeThread.projectTitle}`
+                  : activeThread.person.role}
+              </p>
             </div>
           </button>
         </div>
@@ -198,24 +265,38 @@ export function InboxView({
                   role="menuitem"
                   onClick={() => {
                     setHeaderMenuOpen(false);
-                    onOpenPerson(activeThread.person);
+                    if (activeThread.isHub && activeThread.hubId && onOpenHub) {
+                      onOpenHub(activeThread.hubId);
+                    } else {
+                      onOpenPerson(activeThread.person);
+                    }
                   }}
                   className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-ink hover:bg-raised"
                 >
-                  <UserRound className="size-4 text-muted" /> View profile
+                  {activeThread.isHub ? (
+                    <>
+                      <Compass className="size-4 text-warning" /> Open Hub
+                    </>
+                  ) : (
+                    <>
+                      <UserRound className="size-4 text-muted" /> View profile
+                    </>
+                  )}
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setHeaderMenuOpen(false);
-                    setMobileChatOpen(false);
-                    onBlockThread(activeThread.person.id);
-                  }}
-                  className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-danger hover:bg-danger/12"
-                >
-                  <ShieldBan className="size-4" /> Block user
-                </button>
+                {!activeThread.isHub && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      setMobileChatOpen(false);
+                      onBlockThread(activeThread.person.id);
+                    }}
+                    className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-danger hover:bg-danger/12"
+                  >
+                    <ShieldBan className="size-4" /> Block user
+                  </button>
+                )}
               </m.div>
             )}
           </AnimatePresence>
@@ -254,27 +335,27 @@ export function InboxView({
             aria-live="polite"
             className="no-scrollbar flex-1 space-y-3 overflow-y-auto overscroll-contain bg-canvas px-3.5 py-4 md:max-h-[420px] md:min-h-[340px] md:px-4"
           >
-            {activeThread.messages.map((m) => (
+            {activeThread.messages.map((msg) => (
               <div
-                key={m.id}
-                className={`flex flex-col ${m.mine ? 'items-end' : 'items-start'}`}
+                key={msg.id}
+                className={`flex flex-col ${msg.mine ? 'items-end' : 'items-start'}`}
               >
                 <div
                   className={`max-w-[82%] px-3.5 py-2.5 text-sm leading-relaxed break-words ${
-                    m.mine
+                    msg.mine
                       ? 'rounded-2xl rounded-br-md bg-action text-on-action'
                       : 'rounded-2xl rounded-bl-md border border-line bg-panel text-ink'
                   }`}
                 >
-                  {m.text && <p>{m.text}</p>}
-                  {m.attachment && (
+                  {msg.text && <p>{msg.text}</p>}
+                  {msg.attachment && (
                     <p className="mt-1 flex items-center gap-1.5 text-xs opacity-90">
-                      <Paperclip className="size-3.5" /> {m.attachment}
+                      <Paperclip className="size-3.5" /> {msg.attachment}
                     </p>
                   )}
                 </div>
                 <span className="mt-1 px-1 text-[10.5px] text-muted tabular-nums">
-                  {formatRelativeDate(m.stamp)}
+                  {formatRelativeDate(msg.stamp)}
                 </span>
               </div>
             ))}
@@ -323,8 +404,8 @@ export function InboxView({
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Message…"
-                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-sm text-ink placeholder:text-muted transition-colors focus:border-action"
+                placeholder={activeThread.isHub ? 'Post an intro or update to the hub…' : 'Message…'}
+                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-sm text-ink placeholder:text-muted transition-colors focus:border-action focus:outline-none"
               />
               <button
                 type="submit"
@@ -341,47 +422,102 @@ export function InboxView({
     </>
   ) : (
     <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted">
-      Select a squad conversation to start collaborating.
+      Select a squad or hub conversation to start collaborating.
     </div>
   );
 
+  const navTabs: Array<{ id: InboxTab; label: string; icon: typeof InboxIcon; badge?: number }> = [
+    { id: 'Requests', label: 'Requests', icon: InboxIcon, badge: requestBadge },
+    { id: 'Team Chats', label: 'Chats', icon: MessageSquare, badge: unreadChatCount },
+    { id: 'Activity', label: 'Activity', icon: Bell, badge: unreadNoticeCount },
+    { id: 'Archive', label: 'Archive', icon: Archive },
+  ];
+
   return (
     <div className="animate-arrive space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* Unified Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <KineticHeading className="font-display text-fluid-h1 font-bold text-ink">
-            Collaboration Inbox
+            Inbox &amp; Activity
           </KineticHeading>
           <p className="mt-1 text-sm text-muted">
-            Consent-gated dual-lane inbox — inbound invites stay isolated from active squad chats.
+            Invites, squad &amp; hub chats, and live notifications in one place.
           </p>
         </div>
-        <SegmentedTabs
-          label="Inbox view"
-          items={['Requests', 'Team Chats', 'Archive'] as const}
-          value={tab}
-          onChange={(next) => {
-            setTab(next);
-            setHeaderMenuOpen(false);
-            if (next !== 'Team Chats') setMobileChatOpen(false);
-          }}
-          compact
-        />
-      </div>
 
-      {/* Anti-spam notice scoped to Requests tab so Team Chats stays spacious */}
-      {tab === 'Requests' && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-mint/25 bg-mint/8 px-4 py-2.5 text-xs text-text-secondary">
-          <ShieldCheck className="size-4 shrink-0 text-mint" />
-          <span>
-            Anti-spam shield active: clickable links and media attachments are stripped from unsolicited stranger requests until you accept.
-          </span>
+        {/* Unified 4-Tab Bar with Per-Lane Unread Counts */}
+        <div
+          role="tablist"
+          aria-label="Inbox sections"
+          className="grid grid-cols-4 items-stretch gap-0.5 rounded-2xl border border-line bg-canvas/85 p-1 sm:inline-flex sm:items-center"
+        >
+          {navTabs.map(({ id, label, icon: Icon, badge }) => {
+            const active = tab === id;
+            const hasBadge = badge !== undefined && badge > 0;
+            const badgeText = hasBadge ? (badge > 99 ? '99+' : badge) : null;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab(id);
+                  setHeaderMenuOpen(false);
+                  if (id !== 'Team Chats') setMobileChatOpen(false);
+                }}
+                className={`relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors sm:min-h-9 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-0 sm:text-xs ${
+                  active ? 'text-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {active && (
+                  <m.span
+                    layoutId="inbox-unified-tab"
+                    transition={NAV_SPRING}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-xl border border-line-strong/65 bg-subtle shadow-sm"
+                  />
+                )}
+                <span className="relative z-10 inline-flex shrink-0 items-center justify-center">
+                  <Icon className="size-4 sm:size-3.5" />
+                  {hasBadge && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[9px] font-bold leading-none tabular-nums ring-2 ring-canvas sm:hidden ${
+                        active ? 'bg-brand text-white' : 'bg-danger text-white'
+                      }`}
+                    >
+                      {badgeText}
+                    </span>
+                  )}
+                </span>
+                <span className="relative z-10 whitespace-nowrap leading-tight">{label}</span>
+                {hasBadge && (
+                  <span
+                    className={`relative z-10 hidden font-mono text-[10px] font-bold tabular-nums sm:inline ${
+                      active ? 'text-brand' : 'text-danger'
+                    }`}
+                  >
+                    {badgeText}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      )}
+      </div>
 
       {/* Requests Tab */}
       {tab === 'Requests' && (
         <div className="space-y-6">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-mint/25 bg-mint/8 px-4 py-2.5 text-xs text-text-secondary">
+            <ShieldCheck className="size-4 shrink-0 text-mint" />
+            <span>
+              Anti-spam shield active: clickable links and attachments are stripped from unsolicited requests until you accept.
+            </span>
+          </div>
+
           <section className="space-y-3">
             <h2 className="font-display text-base font-bold text-ink">
               Pending invitations{' '}
@@ -534,21 +670,34 @@ export function InboxView({
         </div>
       )}
 
-      {/* Team Chats Tab */}
+      {/* Team & Hub Chats Tab */}
       {tab === 'Team Chats' && (
-        <div className="grid gap-4 md:min-h-[540px] md:grid-cols-[290px_minmax(0,1fr)]">
+        <div className="grid gap-4 md:min-h-[540px] md:grid-cols-[305px_minmax(0,1fr)]">
           {/* Conversation List */}
           <div
-            className={`surface-card overflow-hidden rounded-[20px] ${
-              mobileChatOpen ? 'hidden md:block' : 'block'
+            className={`surface-card flex flex-col overflow-hidden rounded-[20px] ${
+              mobileChatOpen ? 'hidden md:flex' : 'flex'
             }`}
           >
-            <div className="border-b border-line px-4 py-3 text-xs font-semibold text-muted">
-              Squad &amp; 1-on-1 threads
+            <div className="space-y-2.5 border-b border-line p-3">
+              <div className="flex items-center justify-between px-1 text-xs font-semibold text-muted">
+                <span>Squad &amp; Hub channels</span>
+                <span className="font-mono text-[11px] tabular-nums">{visibleThreads.length}</span>
+              </div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+                <input
+                  type="search"
+                  value={threadQuery}
+                  onChange={(e) => setThreadQuery(e.target.value)}
+                  placeholder="Filter chats…"
+                  className="h-9 w-full rounded-xl border border-line bg-canvas/75 pl-8 pr-3 text-xs text-ink placeholder:text-muted focus:border-brand focus:outline-none"
+                />
+              </div>
             </div>
-            <div className="divide-y divide-line">
+            <div className="flex-1 divide-y divide-line overflow-y-auto">
               {visibleThreads.length === 0 ? (
-                <p className="p-5 text-sm text-muted">No active chats yet.</p>
+                <p className="p-5 text-sm text-muted">No matching chats yet.</p>
               ) : (
                 visibleThreads.map((t) => {
                   const isActive = activeThread?.person.id === t.person.id;
@@ -566,11 +715,24 @@ export function InboxView({
                         isActive ? 'md:bg-action/10' : ''
                       }`}
                     >
-                      <OverlapAvatar src={t.person.photo} name={t.person.name} size={42} />
+                      {t.isHub ? (
+                        <span className="grid size-[42px] shrink-0 place-items-center rounded-full border border-warning/40 bg-warning/15 text-warning">
+                          <Compass className="size-4" />
+                        </span>
+                      ) : (
+                        <OverlapAvatar src={t.person.photo} name={t.person.name} size={42} />
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-display text-sm font-bold text-ink">
-                            {t.person.name}
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-display text-sm font-bold text-ink">
+                              {t.person.name}
+                            </span>
+                            {t.isHub && (
+                              <span className="shrink-0 font-mono text-[9.5px] font-semibold uppercase text-warning">
+                                Hub
+                              </span>
+                            )}
                           </span>
                           {t.unread && (
                             <LiveStatusDot
@@ -612,6 +774,18 @@ export function InboxView({
               </div>
             )}
         </div>
+      )}
+
+      {/* Activity / Notifications Tab */}
+      {tab === 'Activity' && (
+        <section className="surface-card rounded-[22px] p-4 sm:p-5">
+          <ActivityFeedList
+            notices={notices}
+            onOpenNotice={onOpenNotice}
+            onReadAll={onReadAllNotices}
+            onClearRead={onClearReadNotices}
+          />
+        </section>
       )}
 
       {/* Archive & Blocked Tab */}

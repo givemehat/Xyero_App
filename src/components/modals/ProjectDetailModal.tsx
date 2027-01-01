@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Play } from 'lucide-react';
 import { computeOpenSlots, safeUrl } from '../../lib/engine';
+import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../../lib/media';
 import type { Post, UserPreferences } from '../../types';
 import { ActionButton, GlassSheet, inputCls } from '../LiquidUI';
 
@@ -22,6 +23,7 @@ export function ProjectDetailModal({
   const openRoles = post.roles.filter((r) => r.filled < r.capacity);
   const [role, setRole] = useState(openRoles[0]?.name ?? 'Collaborator');
   const [pitch, setPitch] = useState('');
+  const [playVideo, setPlayVideo] = useState(false);
   const isMine = post.author.id === viewerId;
 
   return (
@@ -34,7 +36,26 @@ export function ProjectDetailModal({
       sheet
     >
       <div className="space-y-4">
-        {post.coverImage && (
+        {post.images && post.images.length > 0 ? (
+          <div
+            className={`grid gap-2 ${post.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}
+          >
+            {post.images.slice(0, 4).map((src, i) => (
+              <div
+                key={i}
+                className={`overflow-hidden rounded-xl border border-line bg-[#0B0E14] ${
+                  post.images!.length === 1
+                    ? 'aspect-[16/9]'
+                    : post.images!.length === 3 && i === 0
+                    ? 'col-span-2 aspect-[16/9]'
+                    : 'aspect-[4/3]'
+                }`}
+              >
+                <img src={src} alt={`${post.title} ${i + 1}`} className="size-full object-cover" />
+              </div>
+            ))}
+          </div>
+        ) : post.coverImage ? (
           <div className="relative h-40 overflow-hidden rounded-xl border border-line">
             <img
               src={post.coverImage}
@@ -45,6 +66,39 @@ export function ProjectDetailModal({
               className="size-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+          </div>
+        ) : null}
+
+        {post.youtubeId && (
+          <div className="relative aspect-[16/9] overflow-hidden rounded-xl border border-line bg-black">
+            {playVideo ? (
+              <iframe
+                src={getYouTubeEmbedUrl(post.youtubeId)}
+                title={`YouTube video for ${post.title}`}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="size-full border-0"
+              />
+            ) : (
+              <button
+                type="button"
+                aria-label="Play embedded YouTube video"
+                onClick={() => setPlayVideo(true)}
+                className="group relative size-full"
+              >
+                <img
+                  src={getYouTubeThumbnailUrl(post.youtubeId)}
+                  alt="YouTube preview"
+                  referrerPolicy="no-referrer"
+                  className="size-full object-cover opacity-85"
+                />
+                <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                  <span className="grid size-12 place-items-center rounded-full bg-danger text-white shadow-lg transition-transform group-hover:scale-110">
+                    <Play className="ml-0.5 size-5 fill-current" />
+                  </span>
+                </div>
+              </button>
+            )}
           </div>
         )}
 

@@ -135,6 +135,8 @@ export function CommentsSheet({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [reactionPickerForId, setReactionPickerForId] = useState<string | null>(null);
+  const [showQuickStrip, setShowQuickStrip] = useState(false);
   const [reportingComment, setReportingComment] = useState<CommentNode | null>(null);
   const [reportReason, setReportReason] = useState<CommentReportReason>('Spam / Generic AI Slop');
 
@@ -458,7 +460,7 @@ export function CommentsSheet({
                       id={titleId}
                       className="font-display text-lg font-bold tracking-tight text-ink tabular-nums"
                     >
-                      Comments ({totalVisible})
+                      Comments · {totalVisible}
                     </Drawer.Title>
                     <Drawer.Description className="mt-0.5 truncate text-xs text-muted">
                       {post.projectPid} · {post.title}
@@ -523,10 +525,10 @@ export function CommentsSheet({
               {/* Virtualized Scrollable Thread List */}
               <div
                 ref={scrollRef}
-                className="flex-1 overflow-y-auto overscroll-contain bg-canvas px-4 py-3"
+                className="flex-1 overflow-y-auto overscroll-contain px-2 py-2"
               >
                 {rows.length === 0 ? (
-                  <div className="flex h-full min-h-[180px] flex-col items-center justify-center rounded-2xl border border-line bg-panel p-6 text-center">
+                  <div className="flex h-full min-h-[180px] flex-col items-center justify-center p-6 text-center">
                     <p className="font-display text-sm font-bold text-ink">Start the thread</p>
                     <p className="mt-1 max-w-[260px] text-xs text-muted">
                       Ask about architecture, role scope, or evening schedule overlap.
@@ -547,7 +549,7 @@ export function CommentsSheet({
                       paddingBottom: `${padBottom}px`,
                       width: '100%',
                     }}
-                    className="space-y-2.5"
+                    className="divide-y divide-line/60"
                   >
                     {vItems.map((vRow) => {
                       const row = rows[vRow.index];
@@ -566,44 +568,24 @@ export function CommentsSheet({
                           ref={virtualizer.measureElement}
                         >
                           <article
-                            className={`relative rounded-2xl border transition-colors ${
-                              row.depth === 1 ? 'ml-9 pl-3 pr-3 py-2.5' : 'p-3'
+                            className={`relative rounded-xl transition-colors ${
+                              row.depth === 1 ? 'ml-10 py-2.5 pl-3.5 pr-2' : 'px-2.5 py-3'
                             } ${
                               isReplyingHere
-                                ? 'border-action/60 bg-action/10'
-                                : 'border-line bg-panel'
+                                ? 'bg-action/10 ring-1 ring-action/35'
+                                : c.pinned
+                                ? 'bg-mint/[0.045]'
+                                : 'hover:bg-subtle/40'
                             } ${c.pending ? 'opacity-72' : ''} ${
                               isHighlighted ? 'comment-highlight-flash' : ''
                             }`}
                           >
-                            {/* Continuous 2px vertical thread rail on Depth-1 replies */}
+                            {/* Clean hairline vertical thread rail on Depth-1 replies */}
                             {row.depth === 1 && (
                               <span
                                 aria-hidden="true"
-                                className="absolute -left-5 top-0 bottom-0 w-[2px] rounded-full bg-border-strong/60"
-                                style={{ backgroundColor: 'var(--xyero-border-strong)' }}
+                                className="absolute -left-4 top-0 bottom-0 w-px bg-line-strong/80"
                               />
-                            )}
-
-                            {/* Explicit 24x24 circular -/+ toggle at branch junction */}
-                            {row.depth === 0 && row.replyCount > 0 && (
-                              <button
-                                type="button"
-                                aria-label={
-                                  row.isCollapsed
-                                    ? `Expand ${row.replyCount} replies from ${c.author.name}`
-                                    : `Collapse replies from ${c.author.name}`
-                                }
-                                aria-expanded={!row.isCollapsed}
-                                onClick={() => handleToggleCollapse(c.id)}
-                                className="absolute -bottom-2.5 left-4 z-10 grid size-6 place-items-center rounded-full border border-line-strong bg-subtle text-ink transition-colors hover:bg-raised"
-                              >
-                                {row.isCollapsed ? (
-                                  <Plus className="size-3.5" />
-                                ) : (
-                                  <Minus className="size-3.5" />
-                                )}
-                              </button>
                             )}
 
                             {c.deleted ? (
@@ -820,9 +802,9 @@ export function CommentsSheet({
                                   </div>
                                 )}
 
-                                {/* Action row */}
+                                {/* Action row with inline reaction picker & non-overlapping thread toggle */}
                                 {!c.pending && (
-                                  <div className="mt-2 flex items-center gap-2 text-xs">
+                                  <div className="relative mt-2 flex flex-wrap items-center gap-1 text-xs">
                                     <button
                                       type="button"
                                       aria-pressed={Boolean(c.likedByMe)}
@@ -841,6 +823,65 @@ export function CommentsSheet({
                                     >
                                       <CornerDownRight className="size-3.5" /> Reply
                                     </button>
+                                    <div className="relative">
+                                      <button
+                                        type="button"
+                                        aria-label={`Add reaction to ${c.author.name}'s comment`}
+                                        aria-expanded={reactionPickerForId === c.id}
+                                        onClick={() =>
+                                          setReactionPickerForId((cur) => (cur === c.id ? null : c.id))
+                                        }
+                                        className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink"
+                                      >
+                                        <SmilePlus className="size-3.5" />
+                                      </button>
+                                      {reactionPickerForId === c.id && (
+                                        <div
+                                          role="toolbar"
+                                          aria-label="Quick emoji reactions"
+                                          className="absolute bottom-full left-0 z-30 mb-1 flex items-center gap-0.5 rounded-xl border border-line-strong bg-subtle p-1 shadow-xl"
+                                        >
+                                          {QUICK_EMOJIS.map((emoji) => (
+                                            <button
+                                              key={emoji}
+                                              type="button"
+                                              aria-label={`React with ${emoji}`}
+                                              onClick={() => {
+                                                onToggleReactionComment(c.id, emoji);
+                                                setReactionPickerForId(null);
+                                              }}
+                                              className="grid size-8 place-items-center rounded-lg text-sm transition-transform hover:scale-110 hover:bg-raised"
+                                            >
+                                              {emoji}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {row.depth === 0 && row.replyCount > 0 && (
+                                      <button
+                                        type="button"
+                                        aria-label={
+                                          row.isCollapsed
+                                            ? `Expand ${row.replyCount} replies from ${c.author.name}`
+                                            : `Collapse replies from ${c.author.name}`
+                                        }
+                                        aria-expanded={!row.isCollapsed}
+                                        onClick={() => handleToggleCollapse(c.id)}
+                                        className="ml-auto inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-muted transition-colors hover:bg-subtle hover:text-ink"
+                                      >
+                                        {row.isCollapsed ? (
+                                          <>
+                                            <Plus className="size-3" /> {row.replyCount}{' '}
+                                            {row.replyCount === 1 ? 'reply' : 'replies'}
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Minus className="size-3" /> Hide thread
+                                          </>
+                                        )}
+                                      </button>
+                                    )}
                                   </div>
                                 )}
                               </>
@@ -1014,37 +1055,55 @@ export function CommentsSheet({
                   </div>
                 )}
 
-                {/* 6-Emoji Quick Strip + Frimousse Toggle */}
-                <div className="mb-2 flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                    {QUICK_EMOJIS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        aria-label={`Insert ${emoji}`}
-                        onClick={() => {
-                          setDraft((d) => `${d}${emoji}`);
-                          textareaRef.current?.focus();
-                        }}
-                        className="grid size-8 shrink-0 place-items-center rounded-lg text-base transition-colors hover:bg-subtle active:scale-95"
-                      >
-                        {emoji}
-                      </button>
-                    ))}
+                {/* Collapsible Quick Emoji Strip (saves mobile keyboard space by default) */}
+                {showQuickStrip && (
+                  <div className="mb-2 flex items-center justify-between gap-1 rounded-xl border border-line bg-canvas/80 px-1.5 py-1">
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                      {QUICK_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`Insert ${emoji}`}
+                          onClick={() => {
+                            setDraft((d) => `${d}${emoji}`);
+                            textareaRef.current?.focus();
+                          }}
+                          className="grid size-8 shrink-0 place-items-center rounded-lg text-base transition-colors hover:bg-subtle active:scale-95"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiPicker((v) => !v)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-semibold text-brand hover:bg-subtle"
+                    >
+                      {showEmojiPicker ? 'Hide all' : 'More…'}
+                    </button>
                   </div>
+                )}
+
+                {/* Textarea Combobox + Emoji Toggle + Send */}
+                <form onSubmit={handleSubmit} className="flex items-end gap-2">
                   <button
                     type="button"
-                    aria-label="Open full emoji picker"
-                    aria-expanded={showEmojiPicker}
-                    onClick={() => setShowEmojiPicker((v) => !v)}
-                    className="grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-ink"
+                    aria-label="Toggle emoji reactions"
+                    aria-expanded={showQuickStrip}
+                    onClick={() => {
+                      setShowQuickStrip((v) => {
+                        if (v) setShowEmojiPicker(false);
+                        return !v;
+                      });
+                    }}
+                    className={`grid size-11 shrink-0 place-items-center rounded-xl border transition-colors ${
+                      showQuickStrip
+                        ? 'border-action/50 bg-action/14 text-brand'
+                        : 'border-line bg-canvas text-muted hover:border-line-strong hover:text-ink'
+                    }`}
                   >
                     <SmilePlus className="size-4" />
                   </button>
-                </div>
-
-                {/* Textarea Combobox + Send */}
-                <form onSubmit={handleSubmit} className="flex items-end gap-2">
                   <textarea
                     ref={textareaRef}
                     rows={1}
@@ -1066,7 +1125,7 @@ export function CommentsSheet({
                     placeholder={
                       replyTarget
                         ? `Reply to @${replyTarget.author.username}…`
-                        : 'Write a comment… type @ to mention'
+                        : 'Write a comment… @ to mention'
                     }
                     className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:border-action"
                   />
@@ -1081,10 +1140,15 @@ export function CommentsSheet({
                   </ActionButton>
                 </form>
 
-                <p className="mt-1.5 hidden text-[10.5px] text-muted sm:flex sm:items-center sm:gap-2">
-                  <ArrowUp className="inline size-3" />
-                  <ArrowDown className="inline size-3" /> navigate @mentions · Ctrl/⌘+Enter sends
-                </p>
+                <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-muted">
+                  <span className="hidden items-center gap-1.5 sm:flex">
+                    <ArrowUp className="inline size-3" />
+                    <ArrowDown className="inline size-3" /> @mentions · Ctrl/⌘+Enter sends
+                  </span>
+                  {draft.length > 0 && (
+                    <span className="ml-auto font-mono tabular-nums">{draft.length}/2000</span>
+                  )}
+                </div>
               </div>
             </Drawer.Popup>
           </Drawer.VirtualKeyboardProvider>

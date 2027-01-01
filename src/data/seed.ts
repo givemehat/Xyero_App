@@ -5,11 +5,15 @@ import type {
   CohortMember,
   CollabInvite,
   CommentNode,
+  ConsentRecord,
   DailyRhythmBlock,
   DomainTopic,
   FunnelMetrics,
+  ModerationAuditEntry,
+  ModerationItem,
   NormalizedCommentsState,
   Notice,
+  NotificationPrefs,
   Person,
   Post,
   ProfileState,
@@ -847,19 +851,27 @@ export const SEED_COHORT: CohortMember[] = [
 ];
 
 /**
- * Deterministic 14-week (98-day) activity heatmap dataset so SSR/reload is stable.
+ * Deterministic 14-week or 26-week activity heatmap dataset so reload is stable.
  */
-export function generateActivityHeatmap(): ActivityDay[] {
+export function generateActivityHeatmap(weeks = 26): ActivityDay[] {
+  const totalDays = weeks * 7;
   const days: ActivityDay[] = [];
   const base = new Date('2026-12-19T00:00:00Z').getTime();
-  for (let i = 97; i >= 0; i--) {
+  for (let i = totalDays - 1; i >= 0; i--) {
     const dt = new Date(base - i * 86400 * 1000);
-    const seed = Math.sin(i * 1.7 + 0.4) * 0.5 + 0.5;
-    const recentBoost = i < 18 ? 0.35 : 0;
-    const raw = seed + recentBoost;
-    const count = raw > 0.92 ? 4 : raw > 0.72 ? 3 : raw > 0.5 ? 2 : raw > 0.32 ? 1 : 0;
+    const dow = dt.getUTCDay();
+    const weekendFactor = dow === 0 || dow === 6 ? 0.14 : 0;
+    const wave = Math.sin(i * 1.45 + 0.5) * 0.42 + Math.cos(i * 0.37) * 0.16 + 0.5;
+    const recentBoost = i < 18 ? 0.34 : i < 42 ? 0.12 : 0;
+    const raw = wave + recentBoost + weekendFactor * 0.3;
+    const count = raw > 0.96 ? 4 : raw > 0.78 ? 3 : raw > 0.58 ? 2 : raw > 0.38 ? 1 : 0;
     const iso = dt.toISOString().slice(0, 10);
-    const label = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const label = dt.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
     days.push({ date: iso, count, label });
   }
   return days;
@@ -873,6 +885,18 @@ export const DEFAULT_PREFS: UserPreferences = {
   dailyLimitHours: 8,
   aiConsentGranted: true,
   campusScope: 'Local',
+  accentTheme: 'indigo',
+  density: 'comfortable',
+  fontScale: 'md',
+  motionMode: 'full',
+  headerBehavior: 'locked',
+  hideSgiPosts: false,
+  defaultFeedTab: 'For You',
+  hapticSounds: true,
+  breakReminderMinutes: 60,
+  quietHoursEnabled: false,
+  quietHoursStart: 23,
+  quietHoursEnd: 7,
 };
 
 export const SEED_COMMENTS: Record<string, Array<{ author: Person; text: string; time: string }>> = {
@@ -975,3 +999,97 @@ export function buildSeedCommentsNormalized(): NormalizedCommentsState {
   }
   return { byId, idsByPost };
 }
+
+export const DEFAULT_CONSENT: ConsentRecord = {
+  age18Plus: true,
+  privacyPolicy: true,
+  itemizedMatching: true,
+  itemizedAnalytics: true,
+  updatedAt: Date.now() - 86400_000 * 12,
+};
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  connections: true,
+  applications: true,
+  projects: true,
+  wellbeing: true,
+  emailDigest: 'daily',
+};
+
+export const SEED_MODERATION_QUEUE: ModerationItem[] = [
+  {
+    id: 'mod-101',
+    entityType: 'listing',
+    entityId: 'post-sentinel',
+    targetTitle: 'Sentinel AI — Real-time campus network anomaly monitor',
+    targetExcerpt: 'Report claims AI-generated architecture diagram lacked explicit SGI disclosure badge.',
+    targetAuthor: 'Devansh Kulkarni',
+    reporterName: 'Anonymous Builder',
+    reasonCode: 'Missing SGI / AI Label',
+    details: 'Cover graphic appears synthetically generated; please verify SGI disclosure.',
+    priority: 'sgi_takedown',
+    status: 'open',
+    sgiFlag: true,
+    createdAt: Date.now() - 4 * 3600_000,
+    slaDueAt: Date.now() + 32 * 3600_000,
+  },
+  {
+    id: 'mod-102',
+    entityType: 'comment',
+    entityId: 'c-ext-99',
+    targetTitle: 'Comment on Hybrid RRF matching engine',
+    targetExcerpt: 'DM me on Telegram @quick_crypto_grants for instant hackathon funding.',
+    targetAuthor: '@external_bot_44',
+    reporterName: 'Ananya Verma',
+    reasonCode: 'Spam / Generic AI Slop',
+    details: 'Unsolicited off-platform financial solicitation link.',
+    priority: 'nudity_impersonation',
+    status: 'open',
+    sgiFlag: false,
+    createdAt: Date.now() - 2.6 * 3600_000,
+    slaDueAt: Date.now() - 0.6 * 3600_000,
+  },
+  {
+    id: 'mod-103',
+    entityType: 'profile',
+    entityId: 'u-clone-1',
+    targetTitle: 'Impersonation check: @devansh_official_real',
+    targetExcerpt: 'Duplicate campus avatar and near-identical bio requesting team invite tokens.',
+    targetAuthor: 'Unknown Account',
+    reporterName: 'Marcus Reid',
+    reasonCode: 'Impersonation',
+    priority: 'legal_order',
+    status: 'open',
+    sgiFlag: false,
+    createdAt: Date.now() - 1.2 * 3600_000,
+    slaDueAt: Date.now() + 1.8 * 3600_000,
+  },
+  {
+    id: 'mod-104',
+    entityType: 'message',
+    entityId: 'msg-22',
+    targetTitle: 'Direct outreach message #22',
+    targetExcerpt: 'Resolved after sender acknowledged consent-first policy reminder.',
+    targetAuthor: '@rohan_s',
+    reporterName: 'Mei Lin Chen',
+    reasonCode: 'Harassment',
+    priority: 'standard',
+    status: 'actioned',
+    sgiFlag: false,
+    createdAt: Date.now() - 28 * 3600_000,
+    slaDueAt: Date.now() + 140 * 3600_000,
+    moderatorNote: 'Issued policy warning; no repeat incidents in 24h.',
+  },
+];
+
+export const SEED_MODERATION_AUDIT: ModerationAuditEntry[] = [
+  {
+    id: 'aud-1',
+    queueId: 'mod-104',
+    action: 'warn',
+    actor: 'Aarav Sharma (Moderator)',
+    note: 'Issued consent-first outreach warning; logged under IT Rules 2026.',
+    at: Date.now() - 22 * 3600_000,
+  },
+];
+

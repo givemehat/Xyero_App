@@ -4,8 +4,12 @@ import '@fontsource-variable/jetbrains-mono';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LazyMotion, MotionConfig, domMax } from 'motion/react';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+// Register service worker for standalone Android & PC web app installability & offline shell.
+registerSW({ immediate: true });
 
 const queryClient = new QueryClient({
   defaultOptions: {

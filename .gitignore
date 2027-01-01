@@ -16,3 +16,7 @@ design-audit/capture*.mjs
 
 
 .wrangler/
+
+# Integration artifacts
+xyero_mine.zip
+dev-dist/

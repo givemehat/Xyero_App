@@ -10,6 +10,8 @@ import {
   Flag,
   Globe,
   Heart,
+  Link2,
+  Lock,
   MessageSquare,
   MoreHorizontal,
   Play,
@@ -17,11 +19,14 @@ import {
   ShieldBan,
   SmilePlus,
   Users,
+  X,
 } from 'lucide-react';
 import { ALL_DOMAINS } from '../data/seed';
 import { computeOpenSlots } from '../lib/engine';
+import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../lib/media';
 import type { DomainTopic, Person, Post } from '../types';
 import { ActionButton, OverlapAvatar, SegmentedTabs, Skeleton } from './LiquidUI';
+import { PinnedGuestPost } from './PinnedGuestPost';
 import { AnimatedNumber, EmptyStateMark, NAV_SPRING, TACTILE_SPRING } from './MotionPrimitives';
 import { KineticHeading } from './InteractivePrimitives';
 
@@ -86,6 +91,10 @@ export function HomeFeed({
   onBlockUser,
   onHidePost,
   onOpenCreate,
+  defaultTab,
+  isGuest = false,
+  onGuestSignIn,
+  onGuestSignUp,
 }: {
   posts: Post[];
   likedIds: string[];
@@ -106,8 +115,12 @@ export function HomeFeed({
   onBlockUser: (person: Person) => void;
   onHidePost: (postId: string) => void;
   onOpenCreate: () => void;
+  defaultTab?: FeedTab;
+  isGuest?: boolean;
+  onGuestSignIn?: () => void;
+  onGuestSignUp?: () => void;
 }) {
-  const [tab, setTab] = useState<FeedTab>('For You');
+  const [tab, setTab] = useState<FeedTab>(defaultTab ?? 'For You');
   const [topic, setTopic] = useState<DomainTopic | 'All'>('All');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [reactionMenuId, setReactionMenuId] = useState<string | null>(null);
@@ -115,6 +128,8 @@ export function HomeFeed({
   const [expandedCopyIds, setExpandedCopyIds] = useState<Record<string, boolean>>({});
   const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
   const [demoPreviewPost, setDemoPreviewPost] = useState<Post | null>(null);
+  const [playingVideoIds, setPlayingVideoIds] = useState<Record<string, boolean>>({});
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
 
@@ -131,7 +146,12 @@ export function HomeFeed({
 
   const virtualizer = useWindowVirtualizer({
     count: visible.length,
-    estimateSize: (idx) => (visible[idx]?.coverImage ? 460 : 320),
+    estimateSize: (idx) => {
+      const p = visible[idx];
+      if (!p) return 320;
+      const hasVisual = Boolean(p.coverImage || p.images?.length || p.youtubeId);
+      return hasVisual ? 490 : 320;
+    },
     overscan: 4,
     scrollMargin,
     useFlushSync: false,
@@ -142,7 +162,8 @@ export function HomeFeed({
       setCopiedPostId(post.id);
       window.setTimeout(() => setCopiedPostId((cur) => (cur === post.id ? null : cur)), 1600);
     };
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    // Guests can ONLY copy the link — never re-share via native share sheet
+    if (!isGuest && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: post.title,
@@ -159,7 +180,7 @@ export function HomeFeed({
   };
 
   return (
-    <div className="animate-arrive mx-auto max-w-[640px] space-y-5">
+    <div className="animate-arrive mx-auto max-w-[680px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <KineticHeading className="font-display text-fluid-h1 font-bold text-ink">
@@ -178,38 +199,48 @@ export function HomeFeed({
         />
       </div>
 
-      <div
-        role="group"
-        aria-label="Filter by domain"
-        className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
-      >
-        {(['All', ...ALL_DOMAINS] as const).map((item) => {
-          const active = topic === item;
-          return (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setTopic(item)}
-              className={`relative min-h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors duration-150 active:scale-[0.96] ${
-                active
-                  ? 'text-brand'
-                  : 'border border-line bg-panel text-muted hover:border-line-strong hover:text-ink'
-              }`}
-            >
-              {active && (
-                <m.span
-                  layoutId="xyero-feed-topic"
-                  transition={NAV_SPRING}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full border border-action/50 bg-action/14"
-                />
-              )}
-              <span className="relative z-10">{item}</span>
-            </button>
-          );
-        })}
+      <div className="relative">
+        <div
+          role="group"
+          aria-label="Filter by domain"
+          className="no-scrollbar -mx-4 flex items-center gap-0.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:justify-between"
+        >
+          {(['All', ...ALL_DOMAINS] as const).map((item) => {
+            const active = topic === item;
+            return (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setTopic(item)}
+                className={`relative min-h-9 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors duration-150 active:scale-[0.96] ${
+                  active
+                    ? 'text-ink'
+                    : 'text-muted hover:bg-subtle hover:text-ink'
+                }`}
+              >
+                {active && (
+                  <m.span
+                    layoutId="xyero-feed-topic"
+                    transition={NAV_SPRING}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-lg border border-line-strong bg-subtle"
+                  />
+                )}
+                <span className="relative z-10">{item}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-canvas to-transparent sm:hidden"
+        />
       </div>
+
+      {isGuest && onGuestSignIn && onGuestSignUp && (
+        <PinnedGuestPost onSignIn={onGuestSignIn} onSignUp={onGuestSignUp} />
+      )}
 
       <div ref={listRef}>
         {visible.length === 0 ? (
@@ -289,10 +320,10 @@ export function HomeFeed({
                                 {post.author.name}
                               </span>
                               {post.author.verified && (
-                                <span className="inline-flex items-center gap-0.5 rounded-full border border-accent-cyan/35 bg-accent-cyan/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent-cyan">
-                                  <CheckCircle2 aria-hidden="true" className="size-3" />
-                                  Verified
-                                </span>
+                                <CheckCircle2
+                                  aria-label="Verified builder"
+                                  className="size-3.5 shrink-0 text-accent-cyan"
+                                />
                               )}
                             </div>
                             <p className="mt-0.5 truncate text-xs text-muted">
@@ -301,9 +332,13 @@ export function HomeFeed({
                           </div>
                         </button>
 
-                        <div className="relative flex shrink-0 items-center gap-1">
-                          <span className="hidden rounded-full border border-line bg-subtle px-2 py-0.5 font-mono text-[10.5px] font-semibold text-muted tabular-nums sm:inline">
-                            {openSlots > 0 ? 'Open for Collab' : post.status}
+                        <div className="relative flex shrink-0 items-center gap-1.5">
+                          <span
+                            className={`hidden font-mono text-[11px] font-medium tabular-nums sm:inline ${
+                              openSlots > 0 ? 'text-mint' : 'text-muted'
+                            }`}
+                          >
+                            {openSlots > 0 ? `${openSlots} open` : post.status}
                           </span>
                           <button
                             type="button"
@@ -342,7 +377,7 @@ export function HomeFeed({
                                 onClick={() => { setOpenMenuId(null); onSharePost(post); }}
                                 className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-ink hover:bg-raised"
                               >
-                                <Share2 className="size-4 text-muted" /> Copy link summary
+                                <Link2 className="size-4 text-muted" /> {isGuest ? 'Copy link' : 'Copy link summary'}
                               </button>
                               <button
                                 type="button"
@@ -427,7 +462,38 @@ export function HomeFeed({
                         </button>
                       )}
 
-                      {post.coverImage && (
+                      {post.images && post.images.length > 0 ? (
+                        <div
+                          className={`mt-3.5 grid gap-1.5 overflow-hidden rounded-[12px] ${
+                            post.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                          }`}
+                        >
+                          {post.images.slice(0, 4).map((src, imgIdx) => (
+                            <button
+                              key={`${post.id}-img-${imgIdx}`}
+                              type="button"
+                              aria-label={`View image ${imgIdx + 1} for ${post.title}`}
+                              onClick={() => setLightboxImage(src)}
+                              className={`group relative overflow-hidden rounded-[10px] border border-line bg-[#0B0E14] ${
+                                post.images!.length === 1
+                                  ? 'aspect-[16/9]'
+                                  : post.images!.length === 3 && imgIdx === 0
+                                  ? 'col-span-2 aspect-[16/9]'
+                                  : 'aspect-[4/3]'
+                              }`}
+                            >
+                              <img
+                                src={src}
+                                alt={`${post.title} screenshot ${imgIdx + 1}`}
+                                loading="lazy"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      ) : post.coverImage ? (
                         <button
                           type="button"
                           onClick={() => onOpenProject(post)}
@@ -457,6 +523,45 @@ export function HomeFeed({
                             <p className="mt-0.5 text-sm text-[#CBD5E1]">{post.coverSubtitle}</p>
                           </div>
                         </button>
+                      ) : null}
+
+                      {post.youtubeId && (
+                        <div className="relative mt-3.5 aspect-[16/9] w-full overflow-hidden rounded-[12px] border border-line bg-black">
+                          {playingVideoIds[post.id] ? (
+                            <iframe
+                              src={getYouTubeEmbedUrl(post.youtubeId)}
+                              title={`YouTube video for ${post.title}`}
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                              className="size-full border-0"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Play YouTube video for ${post.title}`}
+                              onClick={() =>
+                                setPlayingVideoIds((prev) => ({ ...prev, [post.id]: true }))
+                              }
+                              className="group relative size-full text-left"
+                            >
+                              <img
+                                src={getYouTubeThumbnailUrl(post.youtubeId)}
+                                alt={`Video preview for ${post.title}`}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover opacity-85 transition-transform duration-300 group-hover:scale-[1.02]"
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/15">
+                                <span className="grid size-14 place-items-center rounded-full bg-danger text-white shadow-[0_8px_28px_rgba(239,68,68,0.55)] transition-transform group-hover:scale-110">
+                                  <Play className="ml-0.5 size-6 fill-current" />
+                                </span>
+                              </div>
+                              <span className="absolute bottom-2.5 left-2.5 rounded-md bg-black/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                YouTube · Click to play
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       )}
 
                       {post.hasDemoClip && (
@@ -541,19 +646,23 @@ export function HomeFeed({
                             </m.button>
                             <button
                               type="button"
-                              aria-label="Choose reaction"
-                              aria-expanded={reactionOpen}
+                              aria-label={isGuest ? 'Sign in to react' : 'Choose reaction'}
+                              aria-expanded={!isGuest && reactionOpen}
                               onClick={() => {
+                                if (isGuest) {
+                                  onToggleLike(post.id);
+                                  return;
+                                }
                                 setOpenMenuId(null);
                                 setReactionMenuId(reactionOpen ? null : post.id);
                               }}
                               className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink"
                             >
-                              <SmilePlus className="size-4" />
+                              {isGuest ? <Lock className="size-3.5" /> : <SmilePlus className="size-4" />}
                             </button>
 
                             <AnimatePresence>
-                            {reactionOpen && (
+                            {!isGuest && reactionOpen && (
                               <m.div
                                 role="menu"
                                 aria-label="Quick reactions"
@@ -587,7 +696,11 @@ export function HomeFeed({
 
                           <button
                             type="button"
-                            aria-label={`Comments for ${post.title}, ${totalComments}`}
+                            aria-label={
+                              isGuest
+                                ? `Comments locked for ${post.title} — sign in to comment`
+                                : `Comments for ${post.title}, ${totalComments}`
+                            }
                             onClick={() => onOpenComments(post)}
                             className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-muted tabular-nums transition-colors hover:bg-subtle hover:text-ink"
                           >
@@ -597,9 +710,16 @@ export function HomeFeed({
 
                           <button
                             type="button"
-                            aria-label={copiedPostId === post.id ? `Copied ${post.title}` : `Share ${post.title}`}
+                            title={isGuest ? 'Copy link' : 'Share or copy link'}
+                            aria-label={
+                              copiedPostId === post.id
+                                ? `Copied link for ${post.title}`
+                                : isGuest
+                                ? `Copy link for ${post.title}`
+                                : `Share ${post.title}`
+                            }
                             onClick={() => handleShareWithFallback(post)}
-                            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors hover:bg-subtle ${
+                            className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-2 transition-colors hover:bg-subtle ${
                               copiedPostId === post.id ? 'text-mint' : 'text-muted hover:text-ink'
                             }`}
                           >
@@ -611,8 +731,22 @@ export function HomeFeed({
                                   animate={{ opacity: 1, scale: 1 }}
                                   exit={{ opacity: 0, scale: 0.7 }}
                                   transition={{ duration: 0.16 }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold"
                                 >
-                                  <Check className="size-[18px]" />
+                                  <Check className="size-[16px]" />
+                                  {isGuest && <span>Copied</span>}
+                                </m.span>
+                              ) : isGuest ? (
+                                <m.span
+                                  key="copy-link"
+                                  initial={{ opacity: 0, scale: 0.7 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  exit={{ opacity: 0, scale: 0.7 }}
+                                  transition={{ duration: 0.16 }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium"
+                                >
+                                  <Link2 className="size-[16px]" />
+                                  <span className="hidden sm:inline">Copy link</span>
                                 </m.span>
                               ) : (
                                 <m.span
@@ -661,6 +795,38 @@ export function HomeFeed({
           );
         })()}
       </div>
+
+      {/* Full-size Image Lightbox */}
+      <AnimatePresence>
+        {lightboxImage && (
+          <m.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Project image preview"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            style={{ zIndex: 90 }}
+            onClick={() => setLightboxImage(null)}
+            className="fixed inset-0 flex items-center justify-center bg-black/88 p-4 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              aria-label="Close image preview"
+              onClick={() => setLightboxImage(null)}
+              className="absolute right-4 top-4 grid size-11 place-items-center rounded-full border border-white/20 bg-black/60 text-white hover:bg-black"
+            >
+              <X className="size-5" />
+            </button>
+            <img
+              src={lightboxImage}
+              alt="Enlarged project screenshot"
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[86dvh] max-w-[94vw] rounded-2xl border border-white/15 object-contain shadow-2xl"
+            />
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

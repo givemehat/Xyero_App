@@ -38,6 +38,7 @@ import {
 } from './AnalyticsCharts';
 import { KpiStatCard } from './InteractivePrimitives';
 import { ProofBadgeMedallion } from './ProofBadge';
+import { DailyRhythmTimeline } from './DailyRhythmTimeline';
 
 export function ProfileSkeleton() {
   return (
@@ -47,19 +48,6 @@ export function ProfileSkeleton() {
       <Skeleton className="h-36 w-full rounded-[20px]" />
     </div>
   );
-}
-
-const RHYTHM_ACCENTS: Record<DailyRhythmBlock['accent'], string> = {
-  brand: 'bg-action/14 text-brand border-action/30',
-  mint: 'bg-mint/14 text-mint border-mint/30',
-  warning: 'bg-warning/14 text-warning border-warning/30',
-  rose: 'bg-danger/14 text-danger border-danger/30',
-};
-
-function fmtHour(h: number): string {
-  const period = h >= 12 ? 'PM' : 'AM';
-  const hr = h % 12 || 12;
-  return `${hr} ${period}`;
 }
 
 export function ProfileView({
@@ -74,6 +62,7 @@ export function ProfileView({
   onOpenWellbeingModal,
   onOpenSaved,
   onOpenOnboarding,
+  onOpenEditProfile,
   onSelectBadge,
   onSendRequest,
   requestSent,
@@ -90,25 +79,30 @@ export function ProfileView({
   onOpenWellbeingModal: () => void;
   onOpenSaved: () => void;
   onOpenOnboarding: () => void;
+  onOpenEditProfile?: () => void;
   onSelectBadge: (badge: ProofBadge) => void;
   onSendRequest?: (p: Person) => void;
   requestSent?: boolean;
   savedCount: number;
 }) {
   const [sectionTab, setSectionTab] = useState<'Private Analytics' | 'Hub League'>('Private Analytics');
-  const [addingRhythm, setAddingRhythm] = useState(false);
-  const [newRole, setNewRole] = useState({
-    role: 'Researcher',
-    title: '',
-    startHour: 19,
-    endHour: 21,
-    visibility: 'Campus Only' as Visibility,
-    accent: 'brand' as DailyRhythmBlock['accent'],
-  });
+  const [heatRangeWeeks, setHeatRangeWeeks] = useState<14 | 26>(26);
 
-  const heatmap = useMemo(() => generateActivityHeatmap(), []);
-  const totalActiveDays = heatmap.filter((d) => d.count > 0).length;
-  const consistencyPct = Math.round((totalActiveDays / Math.max(1, heatmap.length)) * 100);
+  const heatmap = useMemo(() => generateActivityHeatmap(26), []);
+  const recentHeatmap = useMemo(
+    () => heatmap.slice(Math.max(0, heatmap.length - heatRangeWeeks * 7)),
+    [heatmap, heatRangeWeeks]
+  );
+  const totalActiveDays = recentHeatmap.filter((d) => d.count > 0).length;
+  const consistencyPct = Math.round((totalActiveDays / Math.max(1, recentHeatmap.length)) * 100);
+  const currentStreak = useMemo(() => {
+    let run = 0;
+    for (let i = recentHeatmap.length - 1; i >= 0; i--) {
+      if (recentHeatmap[i].count > 0) run++;
+      else break;
+    }
+    return run;
+  }, [recentHeatmap]);
   const funnelRates = computeFunnelRates(SEED_FUNNEL);
   const wellbeing = computeWellbeingState(buildingMinutes, scrollingMinutes, dailyLimitHours);
 
@@ -160,14 +154,6 @@ export function ProfileView({
   const displayBio = personOverride?.bio ?? profile.bio;
   const displayPhoto = personOverride?.photo ?? ASSETS.avatars[4];
   const displaySkills = personOverride?.skills ?? profile.skills;
-
-  const heatColor = (count: number) => {
-    if (count === 0) return 'var(--xyero-bg-surface-2)';
-    if (count === 1) return 'rgba(109, 133, 255, 0.28)';
-    if (count === 2) return 'rgba(109, 133, 255, 0.52)';
-    if (count === 3) return 'rgba(70, 216, 193, 0.72)';
-    return 'rgba(70, 216, 193, 0.98)';
-  };
 
   const handleExportCard = () => {
     const md = [
@@ -229,9 +215,9 @@ export function ProfileView({
         </div>
 
         <div className="px-5 pb-6 sm:px-6">
-          <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
-            <div className="flex items-end gap-4">
-              <div className="rounded-full bg-panel p-1.5 ring-1 ring-line">
+          <div className="flex flex-col gap-3 sm:-mt-10 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+              <div className="-mt-10 w-fit rounded-full bg-panel p-1.5 ring-1 ring-line sm:mt-0">
                 <OverlapAvatar
                   src={displayPhoto}
                   name={displayName}
@@ -240,12 +226,12 @@ export function ProfileView({
                   showRing
                 />
               </div>
-              <div className="pb-1">
+              <div className="sm:pb-1">
                 <div className="flex items-center gap-1.5">
                   <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
                     {displayName}
                   </h1>
-                  <CheckCircle2 className="size-5 text-brand" />
+                  <CheckCircle2 className="size-5 shrink-0 text-brand" />
                 </div>
                 <p className="text-sm text-muted">
                   @{displayUsername} · {displayRole}
@@ -258,8 +244,11 @@ export function ProfileView({
                 <ActionButton size="sm" onClick={handleExportCard}>
                   <Download className="size-4" /> Export card
                 </ActionButton>
-                <ActionButton size="sm" onClick={onOpenOnboarding}>
-                  Edit rhythm / setup
+                <ActionButton size="sm" onClick={onOpenEditProfile ?? onOpenOnboarding}>
+                  Edit profile
+                </ActionButton>
+                <ActionButton size="sm" variant="ghost" onClick={onOpenOnboarding}>
+                  Setup wizard
                 </ActionButton>
               </div>
             ) : personOverride && onSendRequest ? (
@@ -294,103 +283,12 @@ export function ProfileView({
         </div>
       </section>
 
-      {/* My Daily Rhythm */}
-      <section className="surface-card rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold text-ink">My Daily Rhythm</h2>
-            <p className="text-xs text-muted">
-              User-defined roles &amp; reach-out windows — zero background GPS tracking.
-            </p>
-          </div>
-          {isViewer && (
-            <ActionButton size="sm" onClick={() => setAddingRhythm((v) => !v)}>
-              <Plus className="size-4" /> Add block
-            </ActionButton>
-          )}
-        </div>
-
-        <div className="relative h-9 overflow-hidden rounded-xl border border-line bg-canvas">
-          {profile.rhythm.map((block) => {
-            const left = (block.startHour / 24) * 100;
-            const width = Math.max(6, ((block.endHour - block.startHour) / 24) * 100);
-            return (
-              <div
-                key={block.id}
-                style={{ left: `${left}%`, width: `${width}%` }}
-                title={`${block.role}: ${fmtHour(block.startHour)} – ${fmtHour(block.endHour)}`}
-                className={`absolute top-1 bottom-1 flex items-center justify-center overflow-hidden rounded-lg border px-1 text-[11px] font-bold ${RHYTHM_ACCENTS[block.accent]}`}
-              >
-                <span className="truncate">{block.role}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          {profile.rhythm.map((block) => (
-            <div key={block.id} className="rounded-xl border border-line bg-subtle/60 p-3.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-ink">{block.role}</span>
-                <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-                  <Eye className="size-3" /> {block.visibility}
-                </span>
-              </div>
-              <p className="mt-1 font-mono text-xs text-brand tabular-nums">
-                {fmtHour(block.startHour)} – {fmtHour(block.endHour)}
-              </p>
-              <p className="mt-1 text-xs text-muted">{block.title}</p>
-            </div>
-          ))}
-        </div>
-
-        {addingRhythm && isViewer && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newRole.title.trim()) return;
-              const next: DailyRhythmBlock = {
-                id: `r-${Date.now()}`,
-                role: newRole.role,
-                title: newRole.title.trim(),
-                description: 'Custom rhythm window.',
-                startHour: Math.min(22, Math.max(0, newRole.startHour)),
-                endHour: Math.min(24, Math.max(newRole.startHour + 1, newRole.endHour)),
-                accent: newRole.accent,
-                tags: [],
-                visibility: newRole.visibility,
-              };
-              onSaveRhythm([...profile.rhythm, next]);
-              setNewRole({ ...newRole, title: '' });
-              setAddingRhythm(false);
-            }}
-            className="grid gap-3 rounded-xl border border-line bg-canvas p-4 sm:grid-cols-4 animate-arrive"
-          >
-            <input
-              type="text"
-              required
-              placeholder="Activity title"
-              value={newRole.title}
-              onChange={(e) => setNewRole({ ...newRole, title: e.target.value })}
-              className={`${inputCls} sm:col-span-2`}
-            />
-            <select
-              value={newRole.role}
-              onChange={(e) => setNewRole({ ...newRole, role: e.target.value })}
-              className={inputCls}
-            >
-              <option>Student</option>
-              <option>Athlete</option>
-              <option>Researcher</option>
-              <option>Developer</option>
-              <option>Esports</option>
-            </select>
-            <ActionButton type="submit" variant="primary">
-              Save
-            </ActionButton>
-          </form>
-        )}
-      </section>
+      {/* Modern Interactive 24h Daily Rhythm Timeline & Agenda */}
+      <DailyRhythmTimeline
+        blocks={profile.rhythm}
+        isViewer={isViewer}
+        onSave={onSaveRhythm}
+      />
 
       {/* BoardUI-inspired KPI Stat Strip (100% real profile data) */}
       <section aria-label="Builder metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -404,13 +302,13 @@ export function ProfileView({
         <KpiStatCard
           label="Active Days"
           value={totalActiveDays}
-          hint="Last 14 weeks"
+          hint={`Last ${heatRangeWeeks} weeks`}
         />
         <KpiStatCard
           label="Consistency"
           value={consistencyPct}
           suffix="%"
-          hint="18-day streak"
+          hint={`${currentStreak}-day streak`}
           accentClass="text-mint"
         />
         <KpiStatCard
@@ -420,9 +318,13 @@ export function ProfileView({
         />
       </section>
 
-      {/* Activity Streak Heatmap (EvilCharts-inspired interactive tooltips) */}
-      <section className="bento-lazy surface-card rounded-[20px] p-5">
-        <InteractiveActivityHeatmap heatmap={heatmap} heatColor={heatColor} />
+      {/* Activity Streak Heatmap (Full-width interactive contribution matrix) */}
+      <section className="bento-lazy surface-card rounded-[22px] p-4 sm:p-6">
+        <InteractiveActivityHeatmap
+          heatmap={heatmap}
+          rangeWeeks={heatRangeWeeks}
+          onRangeChange={setHeatRangeWeeks}
+        />
       </section>
 
       {/* 4-Tier Verified Proof Badges */}

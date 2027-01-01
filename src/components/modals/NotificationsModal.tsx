@@ -1,4 +1,6 @@
+import { ArrowRight } from 'lucide-react';
 import type { Notice, UserPreferences } from '../../types';
+import { ActivityFeedList } from '../ActivityFeedList';
 import { ActionButton, GlassSheet } from '../LiquidUI';
 
 export function NotificationsModal({
@@ -6,46 +8,60 @@ export function NotificationsModal({
   prefs,
   onClose,
   onReadAll,
+  onClearRead,
   onOpenNotice,
+  onOpenInbox,
 }: {
   notices: Notice[];
   prefs: UserPreferences;
   onClose: () => void;
   onReadAll: () => void;
+  onClearRead?: () => void;
   onOpenNotice: (n: Notice) => void;
+  onOpenInbox?: () => void;
 }) {
+  const unread = notices.filter((n) => n.unread).length;
+
   return (
     <GlassSheet
-      title="Notifications"
-      subtitle="High-signal updates across your squads and requests."
+      title="Activity & Alerts"
+      subtitle={
+        unread > 0
+          ? `${unread} unread ${unread === 1 ? 'update' : 'updates'} across your hubs, projects, and requests.`
+          : 'High-signal updates across your hubs, projects, and requests.'
+      }
       onClose={onClose}
       glassStyle={prefs.glassStyle}
       reducedTransparency={prefs.reducedTransparency}
       sheet
-      maxWidth="500px"
+      maxWidth="540px"
     >
-      <div className="space-y-3">
-        <div className="flex justify-end">
-          <ActionButton variant="ghost" size="sm" onClick={onReadAll}>
-            Mark all read
-          </ActionButton>
-        </div>
-        {notices.map((n) => (
-          <button
-            key={n.id}
-            type="button"
-            onClick={() => onOpenNotice(n)}
-            className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors hover:bg-raised ${
-              n.unread ? 'border-action/35 bg-action/10' : 'border-line bg-canvas/50'
-            }`}
-          >
-            <span className={`mt-1 size-2 shrink-0 rounded-full ${n.unread ? 'bg-brand' : 'bg-line-strong'}`} />
-            <div className="min-w-0">
-              <p className="font-display text-sm font-bold text-ink">{n.title}</p>
-              <p className="mt-0.5 text-xs text-muted">{n.text}</p>
-            </div>
-          </button>
-        ))}
+      <div className="space-y-4">
+        <ActivityFeedList
+          notices={notices}
+          onOpenNotice={onOpenNotice}
+          onReadAll={onReadAll}
+          onClearRead={onClearRead}
+          compact
+        />
+
+        {onOpenInbox && (
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-3.5">
+            <span className="text-xs text-muted">
+              Looking for chats or invites?
+            </span>
+            <ActionButton
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onClose();
+                onOpenInbox();
+              }}
+            >
+              Open Inbox <ArrowRight className="size-3.5" />
+            </ActionButton>
+          </div>
+        )}
       </div>
     </GlassSheet>
   );

@@ -66,7 +66,7 @@ export function useSpecularPointer() {
   return { onPointerMove };
 }
 
-export function XyeroLogo({ size = 26 }: { size?: number }) {
+export function XyeroLogo({ size = 26, tone = 'auto' }: { size?: number; tone?: 'auto' | 'light' }) {
   return (
     <span className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0">
       <svg
@@ -87,7 +87,13 @@ export function XyeroLogo({ size = 26 }: { size?: number }) {
         <path d="m3 4 8 1 14 19-8-1L3 4Z" fill="url(#xyero-g1)" />
         <path d="m25 4-8 .9-4 5.3 4.3 5.7L25 4ZM3 24l8-.9 4-5.3-4.3-5.7L3 24Z" fill="#a5b4fc" fillOpacity="0.92" />
       </svg>
-      <span className="font-display text-[20px] font-extrabold tracking-[0.14em] text-ink">XYERO</span>
+      <span
+        className={`font-display text-[20px] font-extrabold tracking-[0.14em] ${
+          tone === 'light' ? 'text-white' : 'text-ink'
+        }`}
+      >
+        XYERO
+      </span>
     </span>
   );
 }
