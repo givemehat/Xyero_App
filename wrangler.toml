@@ -13,7 +13,7 @@ APP_NAME = "XYERO"
 ANTHROPIC_MODEL = "claude-haiku-5-5"
 MAINTENANCE_MODE = "false"
 # Comma-separated browser origins allowed to call /api/* (never use "*"):
-# ALLOWED_ORIGINS = "https://xyero.app,https://preview.xyero.app"
+ALLOWED_ORIGINS = "https://xyero.space,https://www.xyero.space,https://xyro-app.rajnisihsingh.workers.dev,http://localhost:3000,http://127.0.0.1:3000"
 
 # Set secrets via `wrangler secret put <NAME>` (never commit values here):
 # - SUPABASE_URL

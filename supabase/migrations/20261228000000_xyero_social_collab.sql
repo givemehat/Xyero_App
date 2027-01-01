@@ -14,6 +14,8 @@
 -- ----------------------------------------------------------------------------
 -- Base schema restricts public.users.email to @gmail.com; relax so Google OAuth
 -- and Email OTP signups with any valid email can create a profile row automatically.
+alter table public.users add column if not exists auth_id uuid unique;
+
 do $$
 declare r record;
 begin
@@ -37,16 +39,25 @@ declare
     'XYERO Builder'
   );
 begin
-  insert into public.users (id, name, email, created_at, updated_at)
+  insert into public.users (id, auth_id, name, email, created_at, updated_at)
   values (
     new.id::text,
+    new.id,
     v_name,
     coalesce(nullif(new.email, ''), 'noreply+' || new.id::text || '@xyero.local'),
     now(),
     now()
   )
-  on conflict (id) do nothing;
+  on conflict (id) do update set auth_id = excluded.auth_id;
   return new;
+end;
+$$;
+
+create or replace function public.handle_deleted_auth_user()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from public.users where id = old.id::text;
+  return old;
 end;
 $$;
 
@@ -54,8 +65,13 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_auth_user();
+drop trigger if exists on_auth_user_deleted on auth.users;
+create trigger on_auth_user_deleted
+  after delete on auth.users
+  for each row execute function public.handle_deleted_auth_user();
 
 revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
+revoke all on function public.handle_deleted_auth_user() from public, anon, authenticated;
 
 -- Helpers used by RLS policies when raw base tables are not readable by clients.
 create or replace function public.is_listing_owner(p_listing_id text)
