@@ -339,7 +339,7 @@ create view public.public_talent_profiles with (security_invoker = false) as
 drop view if exists public.public_listings;
 create view public.public_listings with (security_invoker = false) as
   select id, owner_id, owner_name, owner_role, owner_college, owner_photo,
-         type, title, event, deadline, skills_needed, slots, total_slots,
+         type, title, description, event, deadline, skills_needed, slots, total_slots,
          status, expires_at, created_at, updated_at,
          project_pid, domain_topic, mode, commitment,
          cover_image, cover_title, cover_subtitle, is_sgi_labelled,
@@ -525,10 +525,13 @@ create policy "delete_own_post_reshares" on public.post_reshares for delete to a
   using ((select auth.uid())::text = user_id);
 
 drop policy if exists "own_saved_items" on public.saved_items;
+drop policy if exists "read_own_saved_items" on public.saved_items;
 create policy "read_own_saved_items" on public.saved_items for select to authenticated
   using ((select auth.uid())::text = user_id);
+drop policy if exists "insert_own_saved_items" on public.saved_items;
 create policy "insert_own_saved_items" on public.saved_items for insert to authenticated
   with check ((select auth.uid())::text = user_id);
+drop policy if exists "delete_own_saved_items" on public.saved_items;
 create policy "delete_own_saved_items" on public.saved_items for delete to authenticated
   using ((select auth.uid())::text = user_id);
 
@@ -572,6 +575,7 @@ create policy "applications_participants" on public.project_applications for sel
 drop policy if exists "applications_insert_own" on public.project_applications;
 create policy "applications_insert_own" on public.project_applications for insert to authenticated
   with check ((select auth.uid())::text = applicant_id and status = 'New Applications');
+drop policy if exists "applications_update_own_status" on public.project_applications;
 create policy "applications_update_own_status" on public.project_applications for update to authenticated
   using ((select auth.uid())::text = applicant_id)
   with check ((select auth.uid())::text = applicant_id and status in ('Declined', 'New Applications'));
@@ -598,30 +602,39 @@ create policy "read_events" on public.events for select using (true);
 drop policy if exists "read_hub_members" on public.hub_members;
 create policy "read_hub_members" on public.hub_members for select using (true);
 drop policy if exists "write_own_hub_members" on public.hub_members;
+drop policy if exists "insert_own_hub_members" on public.hub_members;
 create policy "insert_own_hub_members" on public.hub_members for insert to authenticated
   with check ((select auth.uid())::text = user_id);
+drop policy if exists "delete_own_hub_members" on public.hub_members;
 create policy "delete_own_hub_members" on public.hub_members for delete to authenticated
   using ((select auth.uid())::text = user_id);
 
 drop policy if exists "own_notifications" on public.notifications;
+drop policy if exists "read_own_notifications" on public.notifications;
 create policy "read_own_notifications" on public.notifications for select to authenticated
   using ((select auth.uid())::text = user_id);
+drop policy if exists "update_own_notifications" on public.notifications;
 create policy "update_own_notifications" on public.notifications for update to authenticated
   using ((select auth.uid())::text = user_id)
   with check ((select auth.uid())::text = user_id and unread = false);
+drop policy if exists "delete_own_notifications" on public.notifications;
 create policy "delete_own_notifications" on public.notifications for delete to authenticated
   using ((select auth.uid())::text = user_id);
 
 drop policy if exists "read_proof_badges" on public.proof_badges;
 create policy "read_proof_badges" on public.proof_badges for select using (true);
 
+drop policy if exists "own_doc_store_select" on public.doc_store;
 create policy "own_doc_store_select" on public.doc_store for select to authenticated
   using ((select auth.uid())::text = owner_id);
+drop policy if exists "own_doc_store_insert" on public.doc_store;
 create policy "own_doc_store_insert" on public.doc_store for insert to authenticated
   with check ((select auth.uid())::text = owner_id);
+drop policy if exists "own_doc_store_update" on public.doc_store;
 create policy "own_doc_store_update" on public.doc_store for update to authenticated
   using ((select auth.uid())::text = owner_id)
   with check ((select auth.uid())::text = owner_id);
+drop policy if exists "own_doc_store_delete" on public.doc_store;
 create policy "own_doc_store_delete" on public.doc_store for delete to authenticated
   using ((select auth.uid())::text = owner_id);
 
