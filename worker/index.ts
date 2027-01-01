@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PostgresDocStore, type DocKind } from './doc-store';
 import { requireUserId, resolveAllowedOrigin, sbFetch, type Bindings } from './sb';
 import { evidenceHash, neutralizeLinks, sanitizePlainText, safeUrl } from './sanitize';
+import { otpEmail, sendBrevoEmail } from './mail';
 
 export type { Bindings } from './sb';
 
@@ -402,6 +403,114 @@ app.delete('/api/docs/:kind/:id', async (c) => {
     userToken: auth.token,
   });
   return c.json({ deleted: ok }, ok ? 200 : 404);
+});
+
+// ---------------------------------------------------------------------------
+// Brevo-delivered email OTP -> real Supabase Auth session
+// ---------------------------------------------------------------------------
+const otpRequestSchema = z.object({ email: z.email().max(254) });
+app.post('/api/auth/request-code', async (c) => {
+  const parsed = otpRequestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid email address' }, 400);
+  const email = parsed.data.email.toLowerCase();
+  const ipHash = await evidenceHash(c.req.header('CF-Connecting-IP') ?? 'local');
+  if (!(await allowRate(c.env, `otp:${email}`, 'otp_request', 5, 3600))) return rateDenied(c, 3600);
+  if (!(await allowRate(c.env, `ip:${ipHash}`, 'otp_ip', 10, 3600))) return rateDenied(c, 3600);
+
+  const bytes = crypto.getRandomValues(new Uint32Array(1));
+  const code = String(100000 + (bytes[0] % 900000));
+  const codeHash = await evidenceHash({ email, code, salt: 'xyero-otp-v1' });
+  const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+  const ins = await sbFetch(c.env, '/rest/v1/auth_otp_codes', {
+    method: 'POST',
+    useServiceRole: true,
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ email, code_hash: codeHash, expires_at: expiresAt }),
+  });
+  if (!ins.ok) return c.json({ error: 'Could not start sign-in' }, 502);
+  const sent = await sendBrevoEmail(c.env, {
+    to: email,
+    subject: 'Your XYERO sign-in code',
+    ...otpEmail('Your XYERO sign-in code', code),
+  });
+  if (!sent.ok) {
+    // Invalidate code so a failed send cannot leave a live OTP.
+    await sbFetch(c.env, `/rest/v1/auth_otp_codes?email=eq.${encodeURIComponent(email)}&used_at=is.null`, {
+      method: 'PATCH', useServiceRole: true, body: JSON.stringify({ used_at: new Date().toISOString() }),
+    });
+    return c.json({ error: 'Email delivery failed', detail: sent.error }, 502);
+  }
+  return c.json({ ok: true, expires_in_sec: 600 }, 200, { 'Cache-Control': 'private, no-store' });
+});
+
+const otpVerifySchema = z.object({ email: z.email().max(254), code: z.string().regex(/^\d{6}$/) });
+app.post('/api/auth/verify-code', async (c) => {
+  const parsed = otpVerifySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid email or code' }, 400);
+  const email = parsed.data.email.toLowerCase();
+  if (!(await allowRate(c.env, `otp:${email}`, 'otp_verify', 10, 900))) return rateDenied(c, 900);
+
+  const rows = await sbFetch(
+    c.env,
+    `/rest/v1/auth_otp_codes?select=id,code_hash,expires_at,attempts&email=eq.${encodeURIComponent(email)}&used_at=is.null&order=created_at.desc&limit=1`,
+    { useServiceRole: true }
+  );
+  if (!rows.ok) return c.json({ error: 'Could not verify code' }, 502);
+  const row = ((await rows.json()) as Array<{ id: string; code_hash: string; expires_at: string; attempts: number }>)[0];
+  if (!row || Date.parse(row.expires_at) < Date.now()) return c.json({ error: 'Code expired — request a new one' }, 400);
+  if (row.attempts >= 5) return c.json({ error: 'Too many attempts — request a new code' }, 429);
+
+  const submittedHash = await evidenceHash({ email, code: parsed.data.code, salt: 'xyero-otp-v1' });
+  if (submittedHash !== row.code_hash) {
+    await sbFetch(c.env, `/rest/v1/auth_otp_codes?id=eq.${row.id}`, {
+      method: 'PATCH', useServiceRole: true, body: JSON.stringify({ attempts: row.attempts + 1 }),
+    });
+    return c.json({ error: 'Incorrect code' }, 400);
+  }
+  await sbFetch(c.env, `/rest/v1/auth_otp_codes?id=eq.${row.id}`, {
+    method: 'PATCH', useServiceRole: true, body: JSON.stringify({ used_at: new Date().toISOString() }),
+  });
+
+  // Mint a real Supabase Auth session; password is generated server-side and never returned.
+  const pwBytes = crypto.getRandomValues(new Uint8Array(24));
+  const password = 'Aa1!' + Array.from(pwBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const existing = await sbFetch(c.env, '/auth/v1/admin/users', { useServiceRole: true });
+  const allUsers = existing.ok
+    ? ((await existing.json()) as { users?: Array<{ id: string; email?: string }> }).users ?? []
+    : [];
+  const match = allUsers.find((u) => (u.email ?? '').toLowerCase() === email);
+  const isNew = !match;
+  const upsert = isNew
+    ? await sbFetch(c.env, '/auth/v1/admin/users', {
+        method: 'POST', useServiceRole: true,
+        body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { signup_method: 'brevo_otp' } }),
+      })
+    : await sbFetch(c.env, `/auth/v1/admin/users/${match.id}`, {
+        method: 'PUT', useServiceRole: true,
+        body: JSON.stringify({ password, email_confirm: true }),
+      });
+  if (!upsert.ok) return c.json({ error: 'Could not create session' }, 502);
+
+  const login = await sbFetch(c.env, '/auth/v1/token?grant_type=password', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  if (!login.ok) return c.json({ error: 'Could not mint session' }, 502);
+  const session = (await login.json()) as { access_token: string; refresh_token: string; user: { id: string } };
+  if (isNew) {
+    await sendBrevoEmail(c.env, {
+      to: email,
+      subject: 'Welcome to XYERO',
+      text: 'Your XYERO builder workspace is ready. Discover teammates, match by schedule overlap, and build together.',
+      html: '<div style="font-family:system-ui,sans-serif;padding:24px"><h2>Welcome to XYERO</h2><p>Your builder workspace is ready — Discover. Connect. Build.</p></div>',
+    });
+  }
+  return c.json({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    user_id: session.user.id,
+    is_new: isNew,
+  }, 200, { 'Cache-Control': 'private, no-store' });
 });
 
 // ---------------------------------------------------------------------------

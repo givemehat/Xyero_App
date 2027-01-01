@@ -59,6 +59,38 @@ export function useAuthSession() {
     setSession(data.session ?? null);
   }, []);
 
+  /** Request a Brevo-delivered 6-digit sign-in code (no auth required). */
+  const requestBrevoCode = useCallback(async (email: string) => {
+    const r = await fetch('/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const data = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
+    if (!r.ok) throw new Error(data.error ?? `Could not send code (${r.status})`);
+  }, []);
+
+  /** Verify Brevo code and establish a real Supabase Auth session. */
+  const verifyBrevoCode = useCallback(async (email: string, code: string) => {
+    const r = await fetch('/api/auth/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code }),
+    });
+    const data = (await r.json().catch(() => ({}))) as {
+      access_token?: string; refresh_token?: string; error?: string;
+    };
+    if (!r.ok || !data.access_token || !data.refresh_token) {
+      throw new Error(data.error ?? `Could not verify code (${r.status})`);
+    }
+    if (!supabase) throw new Error('Supabase is not configured');
+    const { error } = await supabase.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    });
+    if (error) throw error;
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -74,6 +106,8 @@ export function useAuthSession() {
     signInWithGoogle,
     sendEmailCode,
     verifyEmailCode,
+    requestBrevoCode,
+    verifyBrevoCode,
     signOut,
   };
 }

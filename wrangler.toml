@@ -15,6 +15,7 @@ crons = ["*/5 * * * *"]
 APP_NAME = "XYERO"
 ANTHROPIC_MODEL = "claude-haiku-5-5"
 MAINTENANCE_MODE = "false"
+BREVO_SENDER = "masterffking543@gmail.com"
 # Comma-separated browser origins allowed to call /api/* (never use "*"):
 ALLOWED_ORIGINS = "https://xyero.space,https://www.xyero.space,https://xyro-app.rajnisihsingh.workers.dev,http://localhost:3000,http://127.0.0.1:3000"
 

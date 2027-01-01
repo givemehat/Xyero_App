@@ -1554,8 +1554,8 @@ export default function App() {
               prefs={prefs}
               onClose={() => setShowSignIn(false)}
               onSignInWithGoogle={auth.signInWithGoogle}
-              onSendEmailCode={auth.sendEmailCode}
-              onVerifyEmailCode={auth.verifyEmailCode}
+              onSendEmailCode={auth.requestBrevoCode}
+              onVerifyEmailCode={auth.verifyBrevoCode}
             />
           )}
 

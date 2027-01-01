@@ -7,6 +7,8 @@ export interface Bindings {
   ANTHROPIC_MODEL?: string;
   ALLOWED_ORIGINS?: string;
   MAINTENANCE_MODE?: string;
+  BREVO_API_KEY?: string;
+  BREVO_SENDER?: string;
 }
 
 export interface SbInit extends RequestInit {

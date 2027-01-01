@@ -1260,4 +1260,24 @@ grant execute on function public.drain_outbox(integer) to service_role;
 grant execute on function public.reconcile_counters() to service_role;
 grant execute on function public.keepalive_check() to service_role;
 
+-- ----------------------------------------------------------------------------
+-- 10. BREVO-DELIVERED EMAIL OTP (server-side hash, zero client access)
+-- ----------------------------------------------------------------------------
+create table if not exists public.auth_otp_codes (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  attempts smallint not null default 0,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_auth_otp_lookup on public.auth_otp_codes (email, created_at desc)
+  where used_at is null;
+alter table public.auth_otp_codes enable row level security;
+revoke all on public.auth_otp_codes from anon, authenticated;
+
+revoke all on function public.keepalive_check() from public, anon, authenticated;
+grant execute on function public.keepalive_check() to service_role;
+
 notify pgrst, 'reload schema';
