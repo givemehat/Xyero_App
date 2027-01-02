@@ -20,3 +20,6 @@ design-audit/capture*.mjs
 # Integration artifacts
 xyero_mine.zip
 dev-dist/
+
+# Local production cutover / rollback backups (Worker bundles + site mirrors)
+backups/

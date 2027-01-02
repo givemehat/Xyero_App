@@ -8,13 +8,14 @@ directory = "./dist"
 not_found_handling = "single-page-application"
 binding = "ASSETS"
 
-# Old `xyro-app` worker + `xyero.space` domain are preserved untouched (separate account).
-# This Worker deploys to `xyero-app.rajnisihsingh.workers.dev` in the Rajnisihsingh account.
-# To bind a custom domain later, add the zone to this account and uncomment:
-# routes = [
-#   { pattern = "xyero.space", custom_domain = true },
-#   { pattern = "www.xyero.space", custom_domain = true }
-# ]
+# This Worker (`xyero-app`) is the STAGING / preview deployment at
+# xyero-app.rajnisihsingh.workers.dev.
+#
+# PRODUCTION: xyero.space + www.xyero.space are bound to the `xyro-app` Worker,
+# which is deployed from the SAME code with wrangler.xyro-app.toml:
+#   npx wrangler deploy --config wrangler.xyro-app.toml
+# Do not add routes here — the xyero.space custom-domain bindings already live
+# on the xyro-app script and persist across its versions.
 
 [triggers]
 crons = ["*/5 * * * *"]
@@ -25,7 +26,7 @@ ANTHROPIC_MODEL = "claude-haiku-5-5"
 MAINTENANCE_MODE = "false"
 BREVO_SENDER = "mail@xyero.space"
 # Comma-separated browser origins allowed to call /api/* (never use "*"):
-ALLOWED_ORIGINS = "https://xyero.space,https://www.xyero.space,https://xyro-app.rajnisihsingh.workers.dev,http://localhost:3000,http://127.0.0.1:3000"
+ALLOWED_ORIGINS = "https://xyero.space,https://www.xyero.space,https://xyero-app.rajnisihsingh.workers.dev,https://xyro-app.rajnisihsingh.workers.dev,http://localhost:3000,http://127.0.0.1:3000"
 
 # Set secrets via `wrangler secret put <NAME>` (never commit values here):
 # - SUPABASE_URL
