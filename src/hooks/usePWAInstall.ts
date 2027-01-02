@@ -21,6 +21,7 @@ export function usePWAInstall() {
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     const isStandalone =
@@ -63,20 +64,31 @@ export function usePWAInstall() {
   }, []);
 
   const install = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
-    if (!deferredPrompt) return 'unavailable';
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
+    if (!deferredPrompt || installing) return 'unavailable';
+    setInstalling(true);
+    try {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsInstalled(true);
+        setDeferredPrompt(null);
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch (err) {
+      // Browsers can reject prompt() if already dismissed or not allowed — never throw to UI.
+      console.warn('[XYERO] PWA install prompt unavailable:', err);
       setDeferredPrompt(null);
-      return 'accepted';
+      return 'unavailable';
+    } finally {
+      setInstalling(false);
     }
-    return 'dismissed';
   };
 
   return {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
+    installing,
     platform,
     isIOS: platform === 'ios',
     isAndroid: platform === 'android',

@@ -25,9 +25,9 @@
 
 | # | Item | Why / impact | Priority |
 |---|---|---|---|
-| 1 | **Verify owner domain `xyero.space` on Cloudflare** + uncomment `routes` in `wrangler.toml` | Custom domain currently commented out; Production auth redirect URLs and `ALLOWED_ORIGINS` already include it | P0 |
-| 2 | **Rotate shared keys** (`sbp_` Supabase PAT, `xkeysib-` Brevo API, `xsmtpsib-` SMTP) and update `.env`, `.dev.vars`, `wrangler secret put` | Keys were pasted in chat | P0 |
-| 3 | **Confirm Supabase region / data residency** — project is `us-east-1`, not Mumbai | DPDP/India latency goal; migrate project or accept with documented privacy notice | P0 |
+| 1 | **Point `xyero.space` to our Worker `xyero-app`** — DNS currently serves older `xyro-app` (`1.3.0`) from another Cloudflare account; `wrangler.toml` now declares `xyero.space` + `www` custom domain routes | Add the `xyero.space` zone to account `Rajnisihsingh@gmail.com` (or CNAME to `xyero-app.rajnisihsingh.workers.dev` and remove old route in the owning account), then `npm run deploy`. Live Worker: `https://xyero-app.rajnisihsingh.workers.dev` (`status: ok`) | P0 |
+| 2 | **Authorize current egress IP in Brevo or disable Brevo IP restriction** — dynamic IP `223.191.100.132` was blocked; Cloudflare Workers egress is also dynamic | Brevo API OTP returns 502 until allowlisted; failed sends release credit | P0 |
+| 3 | **Rotate shared keys** (`sbp_` Supabase PAT, `xkeysib-` Brevo API, `xsmtpsib-` SMTP) and update `.env`, `.dev.vars`, `wrangler secret put` | Keys were pasted in chat | P0 |
 | 4 | **R2 bucket for media at scale** — data URLs capped at 270KB/image work for pilot, but R2 presigned uploads needed past ~hundreds of posts | DB growth +upload size | P1 |
 | 5 | **Bind remaining admin/analytics screens to live data** — `AdminPortalScreen` charts, `HubDetailScreen` channel, full `SearchResultsScreen` results still partly local/seed; endpoints `/api/admin/queue`, `/api/search`, `/api/hubs` exist | Accuracy of admin dashboard | P1 |
 | 6 | **Notifications fan-out cron** — `notifications` table + read routes exist, but event-to-notification fan-out job not yet deployed | Real notification generation | P1 |
@@ -49,3 +49,10 @@ npx tsx scripts/verify-local.ts    # 17 local E2E checks
 npx tsx scripts/verify-phase23.ts  # 19 Phase 2/3 checks
 npx tsx scripts/verify-production.ts # 14 security/production checks
 ```
+
+### 2027-01-02 release additions
+- Unified `/auth` (Google OAuth + Brevo 6-digit OTP, Sign in / Create account) is the **only** login for members and the two admins (`masterffking543@gmail.com`, `rajnisihsingh@gmail.com` in `public.admins`).
+- All test logins, guest mode, demo moderation fixtures and `testAuth.ts` removed from the UI and archived in `docs/TEST_ACCOUNTS_AND_DEMO_DATA.md`; default consent is opt-in (`false`).
+- Branded XYERO OTP HTML (inline SVG logo, zero external images, plain-text fallback), constant-time code verification, single-use 10-minute codes, Brevo 240/month credit ledger with automatic release on failure, no welcome email on signup.
+- PWA install popup fixed (`installing` / "App launching soon…", graceful dismiss, no unhandled errors).
+- R2 migration guide: `docs/R2_SETUP_GUIDE.md`.

@@ -1001,11 +1001,11 @@ export function buildSeedCommentsNormalized(): NormalizedCommentsState {
 }
 
 export const DEFAULT_CONSENT: ConsentRecord = {
-  age18Plus: true,
-  privacyPolicy: true,
-  itemizedMatching: true,
-  itemizedAnalytics: true,
-  updatedAt: Date.now() - 86400_000 * 12,
+  age18Plus: false,
+  privacyPolicy: false,
+  itemizedMatching: false,
+  itemizedAnalytics: false,
+  updatedAt: 0,
 };
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {

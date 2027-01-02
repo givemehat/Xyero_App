@@ -26,7 +26,6 @@ import { computeOpenSlots } from '../lib/engine';
 import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../lib/media';
 import type { DomainTopic, Person, Post } from '../types';
 import { ActionButton, OverlapAvatar, SegmentedTabs, Skeleton } from './LiquidUI';
-import { PinnedGuestPost } from './PinnedGuestPost';
 import { AnimatedNumber, EmptyStateMark, NAV_SPRING, TACTILE_SPRING } from './MotionPrimitives';
 import { KineticHeading } from './InteractivePrimitives';
 
@@ -237,10 +236,6 @@ export function HomeFeed({
           className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-canvas to-transparent sm:hidden"
         />
       </div>
-
-      {isGuest && onGuestSignIn && onGuestSignUp && (
-        <PinnedGuestPost onSignIn={onGuestSignIn} onSignUp={onGuestSignUp} />
-      )}
 
       <div ref={listRef}>
         {visible.length === 0 ? (

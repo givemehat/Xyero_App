@@ -56,12 +56,6 @@ import type {
   ThemeMode,
 } from '../../types';
 import {
-  DEFAULT_ADMIN_ACCOUNT,
-  loadTestAccounts,
-  signInAdminAccount,
-  type TestAccount,
-} from '../../lib/testAuth';
-import {
   buildAnalyticsCsv,
   computeAdminAnalytics,
   formatCompact,
@@ -129,9 +123,7 @@ export interface AdminPortalScreenProps {
   onSelectSection: (section: AdminSection) => void;
   onNavigate: (path: string) => void;
   isAdmin: boolean;
-  currentSession: TestAccount | null;
-  isGuest: boolean;
-  onAdminAuthenticated: (account: TestAccount) => void;
+  adminEmail?: string | null;
   onSignOut: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -188,9 +180,7 @@ export default function AdminPortalScreen(props: AdminPortalScreenProps) {
     onSelectSection,
     onNavigate,
     isAdmin,
-    currentSession,
-    isGuest,
-    onAdminAuthenticated,
+    adminEmail,
     onSignOut,
     theme,
     onToggleTheme,
@@ -199,7 +189,7 @@ export default function AdminPortalScreen(props: AdminPortalScreenProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [range, setRange] = useState<AnalyticsRange>('30D');
 
-  const localAccountsCount = useMemo(() => loadTestAccounts().length, []);
+  const localAccountsCount = props.people.length;
 
   const analytics = useMemo(
     () =>
@@ -230,19 +220,6 @@ export default function AdminPortalScreen(props: AdminPortalScreenProps) {
       range,
     ]
   );
-
-  if (!isAdmin) {
-    return (
-      <AdminAccessGate
-        currentSession={currentSession}
-        isGuest={isGuest}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
-        onAuthenticated={onAdminAuthenticated}
-        onReturnToApp={() => onNavigate('/')}
-      />
-    );
-  }
 
   const openCount = props.queue.filter((q) => q.status === 'open').length;
   const activeNav = NAV_ITEMS.find((n) => n.id === section) ?? NAV_ITEMS[0];
@@ -323,10 +300,10 @@ export default function AdminPortalScreen(props: AdminPortalScreenProps) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-ink">
-                  {currentSession?.name ?? 'XYERO Admin'}
+                  XYERO Admin
                 </p>
                 <p className="truncate text-[11px] text-muted">
-                  {currentSession?.email ?? DEFAULT_ADMIN_ACCOUNT.email}
+                  {adminEmail ?? 'XYERO Admin'}
                 </p>
               </div>
             </div>
@@ -638,168 +615,6 @@ export default function AdminPortalScreen(props: AdminPortalScreenProps) {
           </main>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*                               Access Gate                                  */
-/* -------------------------------------------------------------------------- */
-
-function AdminAccessGate({
-  currentSession,
-  isGuest,
-  theme,
-  onToggleTheme,
-  onAuthenticated,
-  onReturnToApp,
-}: {
-  currentSession: TestAccount | null;
-  isGuest: boolean;
-  theme: ThemeMode;
-  onToggleTheme: () => void;
-  onAuthenticated: (account: TestAccount) => void;
-  onReturnToApp: () => void;
-}) {
-  const [email, setEmail] = useState(DEFAULT_ADMIN_ACCOUNT.email);
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const res = signInAdminAccount(email, password);
-    if (res.error || !res.account) {
-      setError(res.error ?? 'Unable to verify administrator credentials.');
-      return;
-    }
-    setError('');
-    onAuthenticated(res.account);
-  };
-
-  const handleInstantLogin = () => {
-    const res = signInAdminAccount(DEFAULT_ADMIN_ACCOUNT.email, DEFAULT_ADMIN_ACCOUNT.password);
-    if (res.account) {
-      setError('');
-      onAuthenticated(res.account);
-    } else {
-      setError(res.error ?? 'Admin login failed.');
-    }
-  };
-
-  return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12 text-ink">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(129,140,248,0.12),transparent_58%)]"
-      />
-
-      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label="Toggle theme"
-          className="grid size-10 place-items-center rounded-xl border border-line bg-panel text-muted hover:text-ink"
-        >
-          {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-        </button>
-      </div>
-
-      <m.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-        className="relative w-full max-w-[420px] rounded-2xl border border-line bg-panel p-7 sm:p-8"
-      >
-        <div className="mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <XyeroLogo size={24} />
-            <span className="text-xs font-semibold text-muted">Admin</span>
-          </div>
-          <Lock className="size-4 text-muted" />
-        </div>
-
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
-          Admin portal sign in
-        </h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          Restricted to verified XYERO administrators for analytics, moderation, and platform controls.
-        </p>
-
-        {(isGuest || (currentSession && currentSession.role !== 'admin')) && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-warning/35 bg-warning/10 p-3 text-xs leading-relaxed text-warning">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <span>
-              {isGuest
-                ? 'Guest preview cannot access Admin. Sign in with an administrator account.'
-                : `Signed in as ${currentSession?.email} (Member). Switch to an admin account to continue.`}
-            </span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-3.5">
-          <div>
-            <label htmlFor="admin-email" className="mb-1.5 block text-xs font-medium text-text-secondary">
-              Admin email
-            </label>
-            <input
-              id="admin-email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-11 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
-              placeholder="admin@xyero.space"
-            />
-          </div>
-          <div>
-            <label htmlFor="admin-password" className="mb-1.5 block text-xs font-medium text-text-secondary">
-              Password
-            </label>
-            <input
-              id="admin-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-11 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
-              placeholder="Enter admin password"
-            />
-          </div>
-
-          {error && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
-              {error}
-            </p>
-          )}
-
-          <ActionButton type="submit" variant="primary" size="md" className="w-full justify-center">
-            Sign in
-          </ActionButton>
-        </form>
-
-        <div className="mt-4 border-t border-line pt-4 space-y-2">
-          <button
-            type="button"
-            onClick={handleInstantLogin}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-brand/35 bg-action/10 px-4 text-xs font-semibold text-brand transition-colors hover:bg-action/18"
-          >
-            <ShieldCheck className="size-4" />
-            <span>Instant admin login ({DEFAULT_ADMIN_ACCOUNT.email})</span>
-          </button>
-          <p className="text-center font-mono text-[11px] text-muted">
-            {DEFAULT_ADMIN_ACCOUNT.email} / {DEFAULT_ADMIN_ACCOUNT.password}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onReturnToApp}
-          className="mt-5 flex min-h-10 w-full items-center justify-center gap-1.5 text-xs font-medium text-muted hover:text-ink"
-        >
-          <ArrowLeft className="size-3.5" />
-          <span>Return to XYERO</span>
-        </button>
-      </m.div>
     </div>
   );
 }
@@ -1350,7 +1165,6 @@ function UsersTrustSection({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'verified' | 'suspended' | 'banned' | 'admins'>('all');
   const [copiedHandle, setCopiedHandle] = useState<string | null>(null);
-  const localAccounts = useMemo(() => loadTestAccounts(), []);
 
   const filteredPeople = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1361,7 +1175,6 @@ function UsersTrustSection({
       if (filter === 'verified' && !isVerified) return false;
       if (filter === 'suspended' && !isSuspended) return false;
       if (filter === 'banned' && !isBanned) return false;
-      if (filter === 'admins') return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -1371,16 +1184,6 @@ function UsersTrustSection({
       );
     });
   }, [people, verifiedUserIds, suspendedUserIds, bannedUserIds, filter, query]);
-
-  const filteredAccounts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return localAccounts.filter((a) => {
-      if (filter === 'admins' && a.role !== 'admin') return false;
-      if (filter === 'verified' || filter === 'suspended' || filter === 'banned') return false;
-      if (!q) return true;
-      return a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q);
-    });
-  }, [localAccounts, filter, query]);
 
   const copyHandle = async (handle: string) => {
     try {
@@ -1423,7 +1226,6 @@ function UsersTrustSection({
             ['verified', `Verified (${verifiedUserIds.length})`],
             ['suspended', `Suspended (${suspendedUserIds.length})`],
             ['banned', `Banned (${bannedUserIds.length})`],
-            ['admins', `Test Accounts (${localAccounts.length})`],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1441,42 +1243,6 @@ function UsersTrustSection({
         ))}
       </div>
 
-      {filter === 'admins' ? (
-        <div className="overflow-hidden rounded-2xl border border-line bg-panel">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-xs">
-              <thead className="border-b border-line bg-canvas/60 text-[11px] font-medium text-muted">
-                <tr>
-                  <th className="px-5 py-3">Account</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-5 py-3 text-right">Created</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filteredAccounts.map((acc) => (
-                  <tr key={acc.id} className="hover:bg-subtle/35">
-                    <td className="px-5 py-3.5 font-semibold text-ink">{acc.name}</td>
-                    <td className="px-4 py-3.5 font-mono text-muted">{acc.email}</td>
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`font-mono text-[11px] font-semibold uppercase ${
-                          acc.role === 'admin' ? 'text-brand' : 'text-muted'
-                        }`}
-                      >
-                        {acc.role ?? 'member'}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right font-mono text-[11px] text-muted tabular-nums">
-                      {new Date(acc.createdAt).toLocaleDateString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : (
         <div className="overflow-hidden rounded-2xl border border-line bg-panel">
           <ul className="divide-y divide-line">
             {filteredPeople.map((person) => {
@@ -1587,7 +1353,6 @@ function UsersTrustSection({
             )}
           </ul>
         </div>
-      )}
     </div>
   );
 }

@@ -8,6 +8,12 @@ directory = "./dist"
 not_found_handling = "single-page-application"
 binding = "ASSETS"
 
+# Custom domain routing (live)
+routes = [
+  { pattern = "xyero.space", custom_domain = true },
+  { pattern = "www.xyero.space", custom_domain = true }
+]
+
 [triggers]
 crons = ["*/5 * * * *"]
 
@@ -33,5 +39,3 @@ ALLOWED_ORIGINS = "https://xyero.space,https://www.xyero.space,https://xyro-app.
 # tag = "v1"
 # new_classes = ["MongoSocket"]
 #
-# Custom domain routing (uncomment and set your domain in Cloudflare):
-# routes = [{ pattern = "xyero.app", custom_domain = true }]

@@ -1,666 +1,326 @@
 import { useState, type FormEvent } from 'react';
-import { AnimatePresence, m } from 'motion/react';
+import { m } from 'motion/react';
 import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
   Clock,
-  Eye,
-  EyeOff,
   Lock,
   Mail,
   Moon,
   ShieldCheck,
-  Sparkles,
   Sun,
-  User,
-  Zap,
 } from 'lucide-react';
-import { ASSETS } from '../../data/seed';
 import type { ConsentRecord } from '../../types';
-import {
-  DEFAULT_TEST_ACCOUNT,
-  signInTestAccount,
-  signUpTestAccount,
-  type TestAccount,
-} from '../../lib/testAuth';
-import { ActionButton, XyeroLogo } from '../LiquidUI';
+import { ActionButton, GlassSurface, XyeroLogo } from '../LiquidUI';
 import { ShaderBackdrop } from '../ShaderBackdrop';
-import { NAV_SPRING, SMOOTH_EASE } from '../MotionPrimitives';
+import { SMOOTH_EASE } from '../MotionPrimitives';
 
 export type AuthMode = 'signin' | 'signup';
 
 interface AuthScreenProps {
   initialMode?: AuthMode;
   signedInEmail?: string | null;
-  signedInName?: string | null;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   consent: ConsentRecord;
   onUpdateConsent: (next: ConsentRecord) => void;
   onSignOut: () => void | Promise<void>;
-  onAuthComplete?: (payload: {
-    mode: AuthMode;
-    account: TestAccount;
-    consent: ConsentRecord;
-  }) => void;
   onNavigate: (path: string) => void;
-  onContinueAsGuest?: () => void;
   onOpenLegal?: (doc: 'privacy' | 'terms' | 'guidelines' | 'grievance' | 'ai-policy') => void;
+  isConfigured: boolean;
+  isAdmin?: boolean;
+  signInWithGoogle: () => Promise<void>;
+  requestBrevoCode: (email: string) => Promise<void>;
+  verifyBrevoCode: (email: string, code: string) => Promise<void>;
 }
-
-const PREVIEW_AVATARS = [
-  { src: ASSETS.avatars[0], alt: 'Ananya Verma' },
-  { src: ASSETS.avatars[1], alt: 'Devansh Kulkarni' },
-  { src: ASSETS.avatars[2], alt: 'Mei Lin Chen' },
-];
 
 export default function AuthScreen({
   initialMode = 'signin',
   signedInEmail,
-  signedInName,
   theme = 'dark',
   onToggleTheme,
   consent,
   onUpdateConsent,
   onSignOut,
-  onAuthComplete,
   onNavigate,
-  onContinueAsGuest,
   onOpenLegal,
+  isConfigured,
+  isAdmin = false,
+  signInWithGoogle,
+  requestBrevoCode,
+  verifyBrevoCode,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
 
-  // DPDP consent checkboxes — default OFF on Sign Up per policy
-  const [age18Plus, setAge18Plus] = useState(false);
-  const [privacyPolicy, setPrivacyPolicy] = useState(false);
-  const [itemizedMatching, setItemizedMatching] = useState(false);
-
-  const isSignUp = mode === 'signup';
-  const requiredConsentOk = !isSignUp || (age18Plus && privacyPolicy);
-
-  const switchMode = (next: AuthMode) => {
-    setMode(next);
+  const run = async (fn: () => Promise<void>, success?: string) => {
+    setBusy(true);
     setError(null);
-  };
-
-  const openLegal = (doc: 'privacy' | 'terms' | 'guidelines' | 'grievance' | 'ai-policy') => {
-    if (onOpenLegal) onOpenLegal(doc);
-    else onNavigate(`/legal/${doc}`);
-  };
-
-  const buildNextConsent = (): ConsentRecord => ({
-    ...consent,
-    age18Plus: isSignUp ? age18Plus : consent.age18Plus,
-    privacyPolicy: isSignUp ? privacyPolicy : consent.privacyPolicy,
-    itemizedMatching: isSignUp ? itemizedMatching : consent.itemizedMatching,
-    updatedAt: Date.now(),
-  });
-
-  const finalize = (targetMode: AuthMode, account: TestAccount, nextConsent: ConsentRecord) => {
-    onUpdateConsent(nextConsent);
-    if (onAuthComplete) {
-      onAuthComplete({ mode: targetMode, account, consent: nextConsent });
-      return;
+    setInfo(null);
+    try {
+      await fn();
+      if (success) setInfo(success);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please retry.');
+    } finally {
+      setBusy(false);
     }
-    onNavigate(targetMode === 'signup' ? '/onboarding' : '/');
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const sendCode = (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
-
-    if (isSignUp) {
-      if (!requiredConsentOk) {
-        setError('Confirm you are 18+ and accept the Privacy Policy and Terms to sign up.');
-        return;
-      }
-      const nextConsent = buildNextConsent();
-      const { account, error: err } = signUpTestAccount({
-        name: fullName,
-        email,
-        password,
-        consent: nextConsent,
-      });
-      if (err || !account) {
-        setError(err ?? 'Could not create test account.');
-        return;
-      }
-      finalize('signup', account, nextConsent);
-      return;
-    }
-
-    const { account, error: err } = signInTestAccount(email, password);
-    if (err || !account) {
-      setError(err ?? 'Could not sign in.');
-      return;
-    }
-    finalize('signin', account, buildNextConsent());
-  };
-
-  const handleQuickTestSignIn = () => {
-    setError(null);
-    setEmail(DEFAULT_TEST_ACCOUNT.email);
-    setPassword(DEFAULT_TEST_ACCOUNT.password);
-    const { account } = signInTestAccount(
-      DEFAULT_TEST_ACCOUNT.email,
-      DEFAULT_TEST_ACCOUNT.password
+    const value = email.trim().toLowerCase();
+    if (!value) return;
+    void run(
+      async () => {
+        await requestBrevoCode(value);
+        setStep('code');
+        setCooldown(60);
+        const timer = window.setInterval(() => {
+          setCooldown((s) => {
+            if (s <= 1) { window.clearInterval(timer); return 0; }
+            return s - 1;
+          });
+        }, 1000);
+      },
+      'Enter the 6-digit code we sent to your email. It expires in 10 minutes.'
     );
-    if (account) {
-      finalize('signin', account, buildNextConsent());
-    }
   };
 
-  const handleQuickTestSignUp = () => {
-    const suffix = String(Date.now()).slice(-4);
-    const nextConsent: ConsentRecord = {
-      ...consent,
-      age18Plus: true,
-      privacyPolicy: true,
-      itemizedMatching: true,
-      updatedAt: Date.now(),
-    };
-    const { account, error: err } = signUpTestAccount({
-      name: 'Riya Kapoor',
-      email: `riya.${suffix}@xyero.test`,
-      password: 'xyero123',
-      consent: nextConsent,
-    });
-    if (err || !account) {
-      setError(err ?? 'Could not create quick test account.');
+  const verify = (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError('Enter the 6-digit code from your email.');
       return;
     }
-    finalize('signup', account, nextConsent);
+    void run(async () => {
+      await verifyBrevoCode(email.trim().toLowerCase(), code.trim());
+      onNavigate('/');
+    });
   };
+
+  const canSubmit = consent.age18Plus && consent.privacyPolicy;
 
   return (
-    <div className="relative flex min-h-dvh flex-col justify-between overflow-x-clip bg-canvas text-ink">
-      {/* Subtle outer canvas atmosphere framing the selected main auth stage */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div
-          className="absolute -left-32 top-8 size-[460px] rounded-full opacity-35 blur-3xl dark:opacity-28"
-          style={{
-            background: 'radial-gradient(circle, rgba(99, 102, 241, 0.36) 0%, transparent 72%)',
-          }}
-        />
-        <div
-          className="absolute -bottom-32 -right-24 size-[500px] rounded-full opacity-30 blur-3xl dark:opacity-24"
-          style={{
-            background: 'radial-gradient(circle, rgba(14, 165, 233, 0.3) 0%, transparent 72%)',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-45 dark:opacity-35"
-          style={{
-            backgroundImage: 'radial-gradient(var(--xyero-border-default) 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-            maskImage: 'radial-gradient(ellipse 75% 70% at 50% 50%, #000 0%, transparent 100%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 75% 70% at 50% 50%, #000 0%, transparent 100%)',
-          }}
-        />
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-canvas px-4 py-10 text-ink">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-45">
+        <ShaderBackdrop colors={['#0B0E14', '#1E1B4B', '#4F46E5', '#0EA5E9']} speed={0.12} opacity={0.35} disabled={theme === 'light'} />
       </div>
 
-      {/* Minimal standalone top bar — no sidebar, no workspace links */}
-      <header className="relative z-10 mx-auto flex w-full max-w-[1160px] items-center justify-between px-5 py-5 sm:px-8">
-        <div className="select-none">
-          <XyeroLogo />
-        </div>
-        {onToggleTheme && (
-          <button
-            type="button"
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            onClick={onToggleTheme}
-            className="grid size-10 place-items-center rounded-xl border border-line bg-panel/90 text-muted shadow-sm backdrop-blur-md transition-colors hover:border-line-strong hover:text-ink"
-          >
-            {theme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
-          </button>
-        )}
-      </header>
-
-      {/* Polished Centered Split Auth Stage (selected main element) */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1080px] flex-1 items-center px-4 py-4 sm:px-8 sm:py-8">
-        <m.div
-          initial={{ opacity: 0, y: 12, scale: 0.99 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.3, ease: SMOOTH_EASE }}
-          className="relative grid w-full grid-cols-1 overflow-hidden rounded-[28px] border border-line-strong/65 bg-panel shadow-[0_32px_90px_-30px_rgba(0,0,0,0.62)] ring-1 ring-white/[0.04] lg:min-h-[620px] lg:grid-cols-[1.06fr_1fr]"
+      <div className="absolute right-5 top-5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          className="grid size-10 place-items-center rounded-xl border border-line bg-panel text-muted hover:text-ink"
         >
-          {/* Top hairline gradient crowning the split auth container */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2.5px] bg-gradient-to-r from-brand via-accent-cyan to-mint"
-          />
+          {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        </button>
+      </div>
 
-          {/* Atmospheric Left Editorial Showcase */}
-          <section className="relative order-2 flex flex-col justify-between gap-10 overflow-hidden bg-[#080B14] p-7 text-white sm:p-10 lg:order-1">
-            <ShaderBackdrop
-              colors={['#080B14', '#171A3E', '#4F46E5', '#0EA5E9']}
-              speed={0.14}
-              distortion={0.48}
-              swirl={0.32}
-              opacity={0.8}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                backgroundImage:
-                  'radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px)',
-                backgroundSize: '24px 24px',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080B14]/94 via-[#080B14]/45 to-[#080B14]/52"
-            />
+      <m.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: SMOOTH_EASE }}
+        className="relative z-10 w-full max-w-[460px]"
+      >
+        <div className="mb-7 flex flex-col items-center text-center">
+          <XyeroLogo size={32} />
+          <p className="mt-3 font-display text-fluid-h2 font-bold tracking-tight text-ink">
+            Discover. Connect. Build.
+          </p>
+          <p className="mt-1.5 max-w-sm text-sm text-muted">
+            Consent-first teammate discovery for builders, researchers, gamers, and athletes.
+          </p>
+        </div>
 
-            {/* Top Editorial Statement */}
-            <div className="relative z-10 space-y-5">
-              <p className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.04em] text-[#A5B4FC]">
-                <Lock className="size-3.5" />
-                {isSignUp ? 'Test Sign Up · Guided Onboarding' : 'Test Workspace · Instant Access'}
+        <GlassSurface className="rounded-[24px] p-6 sm:p-7">
+          {signedInEmail ? (
+            <div className="space-y-5 text-center">
+              <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-mint/15 text-mint">
+                <CheckCircle2 className="size-7" />
+              </div>
+              <div>
+                <h1 className="font-display text-xl font-bold text-ink">You&apos;re signed in</h1>
+                <p className="mt-1 text-sm text-muted">{signedInEmail}</p>
+              </div>
+              <div className="space-y-2.5">
+                <ActionButton variant="primary" className="w-full" onClick={() => onNavigate('/')}>
+                  Open workspace <ArrowRight className="size-4" />
+                </ActionButton>
+                {isAdmin && (
+                  <ActionButton variant="secondary" className="w-full" onClick={() => onNavigate('/admin/overview')}>
+                    <ShieldCheck className="size-4 text-brand" /> Admin Portal
+                  </ActionButton>
+                )}
+                <ActionButton variant="ghost" className="w-full" onClick={() => void onSignOut()}>
+                  Sign out
+                </ActionButton>
+              </div>
+            </div>
+          ) : !isConfigured ? (
+            <div role="alert" className="flex items-start gap-3 rounded-xl border border-warning/35 bg-warning/10 p-4 text-sm text-warning">
+              <AlertCircle className="mt-0.5 size-5 shrink-0" />
+              <p>Supabase is not configured. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to enable sign-in.</p>
+            </div>
+          ) : (
+            <>
+              <div role="tablist" aria-label="Authentication mode" className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-canvas/60 p-1">
+                {(['signin', 'signup'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === m}
+                    onClick={() => { setMode(m); setError(null); setStep('email'); }}
+                    className={`min-h-10 rounded-lg text-sm font-semibold transition-colors ${
+                      mode === m ? 'bg-panel text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {m === 'signin' ? 'Sign in' : 'Create account'}
+                  </button>
+                ))}
+              </div>
+
+              <h1 className="font-display text-xl font-bold text-ink">
+                {mode === 'signup' ? 'Create your builder account' : 'Welcome back'}
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {mode === 'signup'
+                  ? 'One email code verifies and creates your XYERO account — no password to remember.'
+                  : 'Use Google or a one-time email code. Same login for members and admins.'}
               </p>
 
-              <AnimatePresence mode="wait">
-                <m.div
-                  key={mode}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: SMOOTH_EASE }}
-                  className="space-y-3"
+              <div className="mt-5">
+                <ActionButton
+                  variant="secondary"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void run(signInWithGoogle)}
                 >
-                  <h1 className="font-display text-2xl font-bold leading-[1.12] tracking-tight text-white sm:text-[36px] [text-wrap:balance]">
-                    {isSignUp
-                      ? 'Ship real projects with verified teammates.'
-                      : 'Welcome back to your builder workspace.'}
-                  </h1>
-                  <p className="max-w-md text-sm leading-relaxed text-[#CBD5E1]">
-                    {isSignUp
-                      ? 'Create a local test builder account to experience full onboarding, skills setup, hubs, and Mind Match.'
-                      : 'Sign in with the pre-seeded test account or browse in limited Guest Preview mode.'}
-                  </p>
-                </m.div>
-              </AnimatePresence>
-            </div>
-
-            {/* Crisp Live-Preview Product Card */}
-            <div className="relative z-10 rounded-2xl border border-white/15 bg-[#0F1322]/78 p-4 shadow-[0_16px_40px_-20px_rgba(0,0,0,0.8)] backdrop-blur-md">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-mono text-[10.5px] font-medium text-[#A5B4FC]">
-                    #XY-482910 · Mind Match preview
-                  </p>
-                  <p className="mt-1 truncate font-display text-sm font-bold text-white">
-                    Sentinel AI — Network Anomaly Monitor
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-md border border-[#4ADE80]/30 bg-[#4ADE80]/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#4ADE80] tabular-nums">
-                  4/4 skills
-                </span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18A11 11 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l3.66-2.84Z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1a11 11 0 0 0-9.82 6.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53Z"/>
+                  </svg>
+                  Continue with Google
+                </ActionButton>
               </div>
 
-              <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex -space-x-2">
-                    {PREVIEW_AVATARS.map((av) => (
-                      <img
-                        key={av.alt}
-                        src={av.src}
-                        alt={av.alt}
-                        referrerPolicy="no-referrer"
-                        className="size-7 rounded-full object-cover ring-2 ring-[#0F1322]"
-                      />
-                    ))}
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[11.5px] text-[#CBD5E1]">
-                    <Clock className="size-3 text-[#38BDF8]" />
-                    3h evening overlap
-                  </span>
-                </div>
-                <span className="text-[11px] font-medium text-[#94A3B8]">
-                  2 open roles
-                </span>
+              <div className="my-5 flex items-center gap-3 text-[11px] text-muted">
+                <span className="h-px flex-1 bg-line" />
+                <span>or with email code</span>
+                <span className="h-px flex-1 bg-line" />
               </div>
-            </div>
 
-            {/* Compact Trust Footer Inside Panel */}
-            <dl className="relative z-10 grid grid-cols-1 gap-3 border-t border-white/12 pt-5 text-xs sm:grid-cols-2">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#4ADE80]" />
-                <div>
-                  <dt className="font-semibold text-white">Itemized consent</dt>
-                  <dd className="mt-0.5 text-[#94A3B8]">
-                    Optional toggles start unchecked.
-                  </dd>
-                </div>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Sparkles className="mt-0.5 size-4 shrink-0 text-[#818CF8]" />
-                <div>
-                  <dt className="font-semibold text-white">Zero vanity ranking</dt>
-                  <dd className="mt-0.5 text-[#94A3B8]">
-                    Matched by real proof &amp; overlap.
-                  </dd>
-                </div>
-              </div>
-            </dl>
-          </section>
-
-          {/* Right Auth Form Panel (Test Sign In / Test Sign Up) */}
-          <section className="order-1 flex flex-col justify-center bg-panel p-6 sm:p-10 lg:order-2">
-            {signedInEmail ? (
-              <div className="space-y-5">
-                <div className="flex items-center gap-3 text-mint">
-                  <CheckCircle2 className="size-6" />
-                  <h2 className="font-display text-xl font-bold text-ink">
-                    Signed in{signedInName ? ` as ${signedInName}` : ''}
-                  </h2>
-                </div>
-                <p className="text-sm text-muted">
-                  Active test session: <span className="font-mono text-ink">{signedInEmail}</span>
-                </p>
-                <div className="flex flex-wrap gap-3 pt-2">
-                  <ActionButton variant="primary" onClick={() => onNavigate('/')}>
-                    Open workspace
+              {step === 'email' ? (
+                <form onSubmit={sendCode} className="space-y-3">
+                  <label className="grid gap-1.5 text-xs font-semibold text-ink">
+                    Email address
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@campus.edu"
+                      className="min-h-11 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:border-action"
+                    />
+                  </label>
+                  <ActionButton type="submit" variant="primary" className="w-full" disabled={busy || !canSubmit}>
+                    <Mail className="size-4" /> Send 6-digit code
                   </ActionButton>
-                  <ActionButton variant="secondary" onClick={() => void onSignOut()}>
-                    Sign out
-                  </ActionButton>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {/* Sign In / Sign Up Segmented Switcher */}
-                <div
-                  role="tablist"
-                  aria-label="Authentication mode"
-                  className="grid grid-cols-2 rounded-xl border border-line bg-canvas p-1"
-                >
-                  {(
-                    [
-                      { id: 'signin', label: 'Sign in' },
-                      { id: 'signup', label: 'Sign up' },
-                    ] as const
-                  ).map((item) => {
-                    const active = mode === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => switchMode(item.id)}
-                        className={`relative min-h-10 rounded-lg text-xs font-semibold transition-colors ${
-                          active ? 'text-ink' : 'text-muted hover:text-ink'
-                        }`}
-                      >
-                        {active && (
-                          <m.span
-                            layoutId="auth-mode-pill"
-                            transition={NAV_SPRING}
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 rounded-lg border border-line bg-panel shadow-sm dark:border-line-strong/60 dark:bg-subtle"
-                          />
-                        )}
-                        <span className="relative z-10">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <m.div
-                  key={mode}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.18, ease: SMOOTH_EASE }}
-                  className="space-y-4"
-                >
-                  <div>
-                    <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
-                      {isSignUp ? 'Create test account' : 'Test sign in'}
-                    </h2>
-                    <p className="mt-1 text-sm text-muted">
-                      {isSignUp
-                        ? 'Creates a local test builder account and opens guided setup.'
-                        : 'Use the demo credentials below or sign in with an account you created.'}
-                    </p>
-                  </div>
-
-                  {error && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2.5 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
-                    >
-                      <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                      <span>{error}</span>
-                    </div>
-                  )}
-
-                  {/* Quick 1-click Test Action Box */}
-                  <div className="rounded-2xl border border-brand/25 bg-action/7 p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="min-w-0 text-xs">
-                        <p className="font-semibold text-ink">
-                          {isSignUp ? 'Quick test sign-up' : 'Demo test credentials'}
-                        </p>
-                        <p className="mt-0.5 truncate font-mono text-[11px] text-muted">
-                          {isSignUp
-                            ? 'Riya Kapoor · launches Onboarding'
-                            : `${DEFAULT_TEST_ACCOUNT.email} / ${DEFAULT_TEST_ACCOUNT.password}`}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={isSignUp ? handleQuickTestSignUp : handleQuickTestSignIn}
-                        className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-brand/40 bg-panel px-3 text-[11.5px] font-semibold text-brand transition-colors hover:bg-action/15"
-                      >
-                        <Zap className="size-3.5" />
-                        {isSignUp ? 'Create & test' : 'Instant login'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleSubmit} className="space-y-3">
-                    {isSignUp && (
-                      <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-muted">Full name</span>
-                        <div className="relative">
-                          <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                          <input
-                            type="text"
-                            autoComplete="name"
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            placeholder="Riya Kapoor"
-                            className="h-11 w-full rounded-xl border border-line bg-canvas pl-10 pr-3 text-sm text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
-                          />
-                        </div>
-                      </label>
-                    )}
-
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-medium text-muted">Email address</span>
-                      <div className="relative">
-                        <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                        <input
-                          type="email"
-                          autoComplete="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder={isSignUp ? 'riya@campus.edu' : DEFAULT_TEST_ACCOUNT.email}
-                          className="h-11 w-full rounded-xl border border-line bg-canvas pl-10 pr-3 text-sm text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
-                        />
-                      </div>
-                    </label>
-
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-medium text-muted">Password</span>
-                      <div className="relative">
-                        <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder={isSignUp ? 'At least 6 characters' : DEFAULT_TEST_ACCOUNT.password}
-                          className="h-11 w-full rounded-xl border border-line bg-canvas pl-10 pr-10 text-sm text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          onClick={() => setShowPassword((v) => !v)}
-                          className="absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink"
-                        >
-                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        </button>
-                      </div>
-                    </label>
-
-                    {/* DPDP Itemized Consent — strictly on Sign Up, default OFF */}
-                    {isSignUp && (
-                      <fieldset className="space-y-2 rounded-xl border border-line bg-canvas/70 p-3.5">
-                        <legend className="px-1 text-[11px] font-semibold text-muted">
-                          Eligibility &amp; Consent (default off)
-                        </legend>
-                        <label className="flex cursor-pointer items-start gap-2.5 text-xs text-ink">
-                          <input
-                            type="checkbox"
-                            checked={age18Plus}
-                            onChange={(e) => setAge18Plus(e.target.checked)}
-                            className="mt-0.5 size-4 accent-[var(--xyero-accent-fill-btn)]"
-                          />
-                          <span>
-                            I confirm I am <strong>18 years or older</strong>.{' '}
-                            <span className="text-danger">*</span>
-                          </span>
-                        </label>
-                        <label className="flex cursor-pointer items-start gap-2.5 text-xs text-ink">
-                          <input
-                            type="checkbox"
-                            checked={privacyPolicy}
-                            onChange={(e) => setPrivacyPolicy(e.target.checked)}
-                            className="mt-0.5 size-4 accent-[var(--xyero-accent-fill-btn)]"
-                          />
-                          <span>
-                            I accept the{' '}
-                            <button
-                              type="button"
-                              onClick={() => openLegal('privacy')}
-                              className="font-semibold text-brand hover:underline"
-                            >
-                              Privacy Policy
-                            </button>{' '}
-                            and{' '}
-                            <button
-                              type="button"
-                              onClick={() => openLegal('terms')}
-                              className="font-semibold text-brand hover:underline"
-                            >
-                              Terms of Service
-                            </button>
-                            . <span className="text-danger">*</span>
-                          </span>
-                        </label>
-                        <label className="flex cursor-pointer items-start gap-2.5 text-xs text-muted">
-                          <input
-                            type="checkbox"
-                            checked={itemizedMatching}
-                            onChange={(e) => setItemizedMatching(e.target.checked)}
-                            className="mt-0.5 size-4 accent-[var(--xyero-accent-fill-btn)]"
-                          />
-                          <span>
-                            Optional: use my skills &amp; Daily Rhythm to power Mind Match.
-                          </span>
-                        </label>
-                      </fieldset>
-                    )}
-
-                    <ActionButton
-                      type="submit"
-                      variant="primary"
-                      className="min-h-11 w-full justify-center"
-                    >
-                      {isSignUp ? 'Create test account & start setup' : 'Sign in to test account'}
-                      <ArrowRight className="size-4" />
+                </form>
+              ) : (
+                <form onSubmit={verify} className="space-y-3">
+                  <p className="text-xs text-muted">
+                    Code sent to <strong className="text-ink">{email}</strong> from <span className="font-mono">mail@xyero.space</span>
+                  </p>
+                  <label className="grid gap-1.5 text-xs font-semibold text-ink">
+                    6-digit code
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="123456"
+                      className="min-h-11 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] text-ink placeholder:tracking-normal placeholder:text-muted focus:border-action"
+                    />
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <ActionButton type="button" variant="ghost" size="sm" onClick={() => { setStep('email'); setError(null); }}>
+                      Change email
                     </ActionButton>
-                  </form>
-
-                  <div className="space-y-2.5 border-t border-line pt-4 text-center text-xs text-muted">
-                    <div>
-                      {isSignUp ? (
-                        <>
-                          Already have a test account?{' '}
-                          <button
-                            type="button"
-                            onClick={() => switchMode('signin')}
-                            className="font-semibold text-brand hover:underline"
-                          >
-                            Sign in
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          New to XYERO?{' '}
-                          <button
-                            type="button"
-                            onClick={() => switchMode('signup')}
-                            className="font-semibold text-brand hover:underline"
-                          >
-                            Create a test account
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    {onContinueAsGuest && (
-                      <button
-                        type="button"
-                        onClick={onContinueAsGuest}
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas/70 text-xs font-semibold text-text-secondary transition-colors hover:border-line-strong hover:bg-subtle hover:text-ink"
-                      >
-                        <Eye className="size-3.5 text-brand" />
-                        Continue as guest (limited preview) →
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={busy || cooldown > 0}
+                      onClick={() => void sendCode({ preventDefault: () => {} } as FormEvent)}
+                      className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-brand disabled:opacity-50"
+                    >
+                      <Clock className="size-3.5" /> {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
+                    </button>
+                    <ActionButton type="submit" variant="primary" size="sm" className="flex-1" disabled={busy || code.length !== 6}>
+                      Verify <ArrowRight className="size-4" />
+                    </ActionButton>
                   </div>
-                </m.div>
-              </div>
-            )}
-          </section>
-        </m.div>
-      </main>
+                </form>
+              )}
 
-      {/* Clean Standalone Legal Footer */}
-      <footer className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-center gap-x-4 gap-y-2 px-5 py-6 text-xs text-muted sm:justify-between sm:px-8">
-        <span>© 2027 XYERO · Builder Network</span>
-        <nav aria-label="Legal links" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <button type="button" onClick={() => openLegal('privacy')} className="hover:text-ink">
-            Privacy Policy
-          </button>
-          <span aria-hidden="true">·</span>
-          <button type="button" onClick={() => openLegal('terms')} className="hover:text-ink">
-            Terms of Service
-          </button>
-          <span aria-hidden="true">·</span>
-          <button type="button" onClick={() => openLegal('guidelines')} className="hover:text-ink">
-            Guidelines
-          </button>
-          <span aria-hidden="true">·</span>
-          <button type="button" onClick={() => openLegal('grievance')} className="hover:text-ink">
-            Grievance &amp; SLA
-          </button>
-          <span aria-hidden="true">·</span>
-          <button type="button" onClick={() => openLegal('ai-policy')} className="hover:text-ink">
-            AI &amp; SGI Policy
-          </button>
-        </nav>
-      </footer>
+              <div className="mt-5 space-y-2.5 border-t border-line pt-4">
+                <label className="flex items-start gap-2.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={consent.age18Plus}
+                    onChange={(e) => onUpdateConsent({ ...consent, age18Plus: e.target.checked, updatedAt: Date.now() })}
+                    className="mt-0.5 size-4 accent-action"
+                  />
+                  <span>I confirm I am <strong className="text-ink">18 or older</strong>.</span>
+                </label>
+                <label className="flex items-start gap-2.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={consent.privacyPolicy}
+                    onChange={(e) => onUpdateConsent({ ...consent, privacyPolicy: e.target.checked, itemizedMatching: e.target.checked, updatedAt: Date.now() })}
+                    className="mt-0.5 size-4 accent-action"
+                  />
+                  <span>
+                    I give itemized consent for matching, consent-gated messaging, and privacy-preserving analytics under the{' '}
+                    <button type="button" onClick={() => onOpenLegal?.('privacy')} className="font-semibold text-brand hover:underline">Privacy Policy</button>.
+                  </span>
+                </label>
+                {!canSubmit && <p className="text-[11px] text-muted">Confirm both consents to continue.</p>}
+              </div>
+
+              {info && <p className="mt-4 rounded-xl border border-mint/30 bg-mint/10 px-3 py-2 text-xs text-mint">{info}</p>}
+              {error && <p role="alert" className="mt-4 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
+
+              <p className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-muted">
+                <Lock className="mt-0.5 size-4 shrink-0 text-mint" />
+                One-time codes are single-use, expire in 10 minutes, and are hashed server-side. No spam, no cold DMs.
+              </p>
+            </>
+          )}
+        </GlassSurface>
+
+        <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-muted">
+          {(['privacy', 'terms', 'guidelines', 'grievance', 'ai-policy'] as const).map((doc) => (
+            <button key={doc} type="button" onClick={() => onOpenLegal?.(doc)} className="capitalize hover:text-brand hover:underline">
+              {doc === 'ai-policy' ? 'AI / SGI Policy' : doc}
+            </button>
+          ))}
+        </div>
+      </m.div>
     </div>
   );
 }

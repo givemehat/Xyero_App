@@ -16,11 +16,13 @@ function InstallGuideModal({
   onClose,
   platform,
   isInstallable,
+  installing,
   onInstall,
 }: {
   onClose: () => void;
   platform: 'android' | 'ios' | 'desktop';
   isInstallable: boolean;
+  installing: boolean;
   onInstall: () => Promise<void>;
 }) {
   useEffect(() => {
@@ -61,13 +63,17 @@ function InstallGuideModal({
           </button>
         </div>
 
-        {isInstallable && (
+        {installing ? (
+          <div role="status" aria-live="polite" className="mt-4 flex items-center gap-2.5 rounded-xl border border-action/35 bg-action/10 px-3.5 py-3 text-xs font-semibold text-brand">
+            <Download className="size-4 animate-pulse" /> App launching soon… follow your browser&apos;s install prompt.
+          </div>
+        ) : isInstallable ? (
           <div className="mt-4">
             <ActionButton variant="primary" className="w-full" onClick={() => void onInstall()}>
               <Download className="size-4" /> Install now
             </ActionButton>
           </div>
-        )}
+        ) : null}
 
         <div className="mt-4 space-y-3 text-xs">
           <div className="rounded-xl border border-line bg-canvas/55 p-3.5">
@@ -125,7 +131,7 @@ export function PWAInstallButton({
   variant?: 'sidebar' | 'topbar';
   onInstalled?: () => void;
 }) {
-  const { isInstallable, isInstalled, platform, install } = usePWAInstall();
+  const { isInstallable, isInstalled, installing, platform, install } = usePWAInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
   if (isInstalled) return null;
@@ -167,12 +173,16 @@ export function PWAInstallButton({
         <InstallGuideModal
           platform={platform}
           isInstallable={isInstallable}
+          installing={installing}
           onClose={() => setGuideOpen(false)}
           onInstall={async () => {
             const outcome = await install();
             if (outcome === 'accepted') {
               setGuideOpen(false);
               onInstalled?.();
+            } else if (outcome === 'unavailable') {
+              // Keep manual instructions visible; no error surfaced.
+              setGuideOpen(true);
             }
           }}
         />
@@ -189,7 +199,7 @@ export function PWAInstallPanel({
 }: {
   onInstalled?: () => void;
 }) {
-  const { isInstallable, isInstalled, platform, isOnline, install } = usePWAInstall();
+  const { isInstallable, isInstalled, installing, platform, isOnline, install } = usePWAInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
   const triggerInstall = async () => {
@@ -289,12 +299,16 @@ export function PWAInstallPanel({
         <InstallGuideModal
           platform={platform}
           isInstallable={isInstallable}
+          installing={installing}
           onClose={() => setGuideOpen(false)}
           onInstall={async () => {
             const outcome = await install();
             if (outcome === 'accepted') {
               setGuideOpen(false);
               onInstalled?.();
+            } else if (outcome === 'unavailable') {
+              // Keep manual instructions visible; no error surfaced.
+              setGuideOpen(true);
             }
           }}
         />

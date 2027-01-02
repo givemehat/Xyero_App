@@ -448,8 +448,16 @@ app.post('/api/auth/request-code', async (c) => {
   if (!(await allowRate(c.env, `otp:${email}`, 'otp_request', 5, 3600))) return rateDenied(c, 3600);
   if (!(await allowRate(c.env, `ip:${ipHash}`, 'otp_ip', 10, 3600))) return rateDenied(c, 3600);
 
+  // Brevo free-tier budget guard (240 credits/month reserved; 300 total)
+  const credit = await sbFetch(c.env, '/rest/v1/rpc/reserve_brevo_credit', {
+    method: 'POST', useServiceRole: true,
+    body: JSON.stringify({ p_purpose: 'otp', p_recipient: email, p_monthly_cap: 240 }),
+  });
+  if (!credit.ok || (await credit.json()) !== true) {
+    return c.json({ error: 'Email quota temporarily reached — please try again later' }, 429);
+  }
   const bytes = crypto.getRandomValues(new Uint32Array(1));
-  const code = String(100000 + (bytes[0] % 900000));
+  const code = String(100000 + Math.floor((bytes[0] / 4294967296) * 900000));
   const codeHash = await evidenceHash({ email, code, salt: 'xyero-otp-v1' });
   const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
   const ins = await sbFetch(c.env, '/rest/v1/auth_otp_codes', {
@@ -462,10 +470,14 @@ app.post('/api/auth/request-code', async (c) => {
   const sent = await sendBrevoEmail(c.env, {
     to: email,
     subject: 'Your XYERO sign-in code',
+    purpose: 'otp',
     ...otpEmail('Your XYERO sign-in code', code),
   });
   if (!sent.ok) {
-    // Invalidate code so a failed send cannot leave a live OTP.
+    // Release reserved credit and invalidate OTP so failed sends cost nothing.
+    await sbFetch(c.env, '/rest/v1/brevo_send_log?purpose=eq.otp&recipient=eq.' + encodeURIComponent(email), {
+      method: 'DELETE', useServiceRole: true,
+    });
     await sbFetch(c.env, `/rest/v1/auth_otp_codes?email=eq.${encodeURIComponent(email)}&used_at=is.null`, {
       method: 'PATCH', useServiceRole: true, body: JSON.stringify({ used_at: new Date().toISOString() }),
     });
@@ -493,7 +505,12 @@ app.post('/api/auth/verify-code', async (c) => {
   if (row.attempts >= 5) return c.json({ error: 'Too many attempts — request a new code' }, 429);
 
   const submittedHash = await evidenceHash({ email, code: parsed.data.code, salt: 'xyero-otp-v1' });
-  if (submittedHash !== row.code_hash) {
+  // Constant-time comparison of SHA-256 hex digests (no early exit on prefix).
+  const a = new TextEncoder().encode(submittedHash);
+  const b = new TextEncoder().encode(row.code_hash);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) diff |= a[i] ^ b[i];
+  if (diff !== 0) {
     await sbFetch(c.env, `/rest/v1/auth_otp_codes?id=eq.${row.id}`, {
       method: 'PATCH', useServiceRole: true, body: JSON.stringify({ attempts: row.attempts + 1 }),
     });
@@ -529,14 +546,7 @@ app.post('/api/auth/verify-code', async (c) => {
   });
   if (!login.ok) return c.json({ error: 'Could not mint session' }, 502);
   const session = (await login.json()) as { access_token: string; refresh_token: string; user: { id: string } };
-  if (isNew) {
-    await sendBrevoEmail(c.env, {
-      to: email,
-      subject: 'Welcome to XYERO',
-      text: 'Your XYERO builder workspace is ready. Discover teammates, match by schedule overlap, and build together.',
-      html: '<div style="font-family:system-ui,sans-serif;padding:24px"><h2>Welcome to XYERO</h2><p>Your builder workspace is ready — Discover. Connect. Build.</p></div>',
-    });
-  }
+  // No welcome email on signup: conserves Brevo free-tier credits for OTP delivery.
   return c.json({
     access_token: session.access_token,
     refresh_token: session.refresh_token,

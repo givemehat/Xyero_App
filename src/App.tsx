@@ -29,8 +29,6 @@ import {
   SEED_EVENTS,
   SEED_HUBS,
   SEED_INVITES,
-  SEED_MODERATION_AUDIT,
-  SEED_MODERATION_QUEUE,
   SEED_NOTICES,
   SEED_PEOPLE,
   SEED_POSTS,
@@ -100,13 +98,6 @@ import { CommandPalette } from './components/CommandPalette';
 import { useWorkspaceData } from './hooks/useBackendData';
 import { useAuthSession } from './hooks/useAuthSession';
 import { workerApi } from './lib/workerApi';
-import {
-  isAdminAccount,
-  loadTestSession,
-  saveTestSession,
-  type TestAccount,
-} from './lib/testAuth';
-import { PinnedGuestPost } from './components/PinnedGuestPost';
 import { PWAInstallButton } from './components/PWAInstall';
 import { NotFoundScreen, OfflineBanner } from './components/screens/SystemScreens';
 import type { ReportTarget } from './components/modals/ReportModal';
@@ -144,9 +135,7 @@ const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
 const SavedLibraryModal = lazy(() => import('./components/modals/SavedLibraryModal'));
 const NotificationsModal = lazy(() => import('./components/modals/NotificationsModal'));
 const OnboardingModal = lazy(() => import('./components/modals/OnboardingModal'));
-const SignInModal = lazy(() => import('./components/modals/SignInModal'));
 const ReportModal = lazy(() => import('./components/modals/ReportModal'));
-const GuestPromptModal = lazy(() => import('./components/modals/GuestPromptModal'));
 
 // Lazy-loaded P0 full-page route screens
 const AuthScreen = lazy(() => import('./components/screens/AuthScreen'));
@@ -161,7 +150,6 @@ const SavedLibraryScreen = lazy(() => import('./components/screens/SavedLibraryS
 const LegalScreen = lazy(() => import('./components/screens/LegalScreen'));
 
 const STORAGE_KEY = 'xyero_workspace_v1';
-const GUEST_STORAGE_KEY = 'xyero_guest_mode';
 
 const DEFAULT_ADMIN_CONFIG: AdminConfig = {
   guestModeEnabled: true,
@@ -236,8 +224,8 @@ function loadState(): PersistedState {
     avatarUrl: VIEWER_PERSON.photo,
     consent: DEFAULT_CONSENT,
     notificationPrefs: DEFAULT_NOTIFICATION_PREFS,
-    moderationQueue: SEED_MODERATION_QUEUE,
-    moderationAudit: SEED_MODERATION_AUDIT,
+    moderationQueue: [],
+    moderationAudit: [],
     recentSearches: ['rust', 'liquid glass', 'rag'],
     commentsNormalized: buildSeedCommentsNormalized(),
   };
@@ -274,12 +262,8 @@ function loadState(): PersistedState {
       profile: { ...VIEWER_PROFILE, ...(parsed.profile ?? {}) },
       consent: { ...DEFAULT_CONSENT, ...(parsed.consent ?? {}) },
       notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(parsed.notificationPrefs ?? {}) },
-      moderationQueue: Array.isArray(parsed.moderationQueue)
-        ? parsed.moderationQueue
-        : SEED_MODERATION_QUEUE,
-      moderationAudit: Array.isArray(parsed.moderationAudit)
-        ? parsed.moderationAudit
-        : SEED_MODERATION_AUDIT,
+      moderationQueue: Array.isArray(parsed.moderationQueue) ? parsed.moderationQueue : [],
+      moderationAudit: Array.isArray(parsed.moderationAudit) ? parsed.moderationAudit : [],
       recentSearches: Array.isArray(parsed.recentSearches)
         ? parsed.recentSearches
         : fallback.recentSearches,
@@ -328,25 +312,13 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showWellbeing, setShowWellbeing] = useState(false);
   const [showCommand, setShowCommand] = useState(false);
-  const [showSignIn, setShowSignIn] = useState(false);
   const [activeProject, setActiveProject] = useState<Post | null>(null);
   const [activeBadge, setActiveBadge] = useState<ProofBadge | null>(null);
   const [welcomeHubId, setWelcomeHubId] = useState<string | null>(null);
   const [commentsPost, setCommentsPost] = useState<Post | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
-  const [isGuest, setIsGuest] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(GUEST_STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
-  const [guestPrompt, setGuestPrompt] = useState<{ open: boolean; reason: string | null }>({
-    open: false,
-    reason: null,
-  });
-  const [testSession, setTestSession] = useState<TestAccount | null>(() => loadTestSession());
+  // Guest/test-account modes removed from production UI; auth is required for writes.
+  const isGuest = false;
 
   const auth = useAuthSession();
   const syncWarned = useRef(false);
@@ -405,43 +377,12 @@ export default function App() {
       setCommentsPost(null);
       setActiveProject(null);
       setReportTarget(null);
-      setIsGuest(false);
-      setGuestPrompt({ open: false, reason: null });
-      try {
-        localStorage.removeItem(GUEST_STORAGE_KEY);
-      } catch {
-        // ignore storage errors
-      }
       syncWarned.current = false;
       notify('Signed out — local workspace cleared');
     };
     window.addEventListener('xyero:auth-signed-out', onSignedOut);
     return () => window.removeEventListener('xyero:auth-signed-out', onSignedOut);
   }, []);
-
-  // Guest mode: automatically surface the Sign in / Sign up reminder every 30 seconds
-  useEffect(() => {
-    if (!isGuest || route.name === 'auth' || route.name === 'onboarding' || route.name === 'legal') {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setGuestPrompt((prev) => (prev.open ? prev : { open: true, reason: null }));
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [isGuest, route.name]);
-
-  // Clear guest mode once a real auth session appears
-  useEffect(() => {
-    if (auth.session && isGuest) {
-      setIsGuest(false);
-      setGuestPrompt({ open: false, reason: null });
-      try {
-        localStorage.removeItem(GUEST_STORAGE_KEY);
-      } catch {
-        // ignore storage errors
-      }
-    }
-  }, [auth.session, isGuest]);
 
   // Persist state cleanly to localStorage
   useEffect(() => {
@@ -538,39 +479,14 @@ export default function App() {
     navigatePath(targetPath);
   };
 
-  const openAuth = (mode: 'signin' | 'signup') => {
-    setAuthInitialMode(mode);
-    setGuestPrompt({ open: false, reason: null });
+  const openAuth = (_mode: 'signin' | 'signup') => navigatePath('/auth');
+
+  const handleSignOut = () => {
+    void auth.signOut().catch(() => {}).then(() => notify('Signed out'));
     navigatePath('/auth');
   };
 
-  const enterGuestMode = () => {
-    setIsGuest(true);
-    setTestSession(null);
-    saveTestSession(null);
-    setGuestPrompt({ open: false, reason: null });
-    try {
-      localStorage.setItem(GUEST_STORAGE_KEY, '1');
-    } catch {
-      // ignore storage errors
-    }
-    navigatePath('/');
-    notify('Guest preview — browse & copy links freely');
-  };
-
-  const handleTestSignOut = () => {
-    setTestSession(null);
-    saveTestSession(null);
-    void auth.signOut().catch(() => {});
-    notify('Signed out of test account');
-    navigatePath('/auth');
-  };
-
-  const requireAuth = (reason: string): boolean => {
-    if (!isGuest) return true;
-    setGuestPrompt({ open: true, reason });
-    return false;
-  };
+  const requireAuth = (_reason: string): boolean => Boolean(auth.session || !auth.configured);
 
   const toggleArr = (arr: string[], id: string) =>
     arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
@@ -600,9 +516,7 @@ export default function App() {
       .catch(() => { if (active) setServerAdmin(false); });
     return () => { active = false; };
   }, [auth.accessToken]);
-  const isAdmin = auth.configured
-    ? serverAdmin
-    : isAdminAccount(testSession) && !isGuest;
+  const isAdmin = serverAdmin;
 
   const { data: liveData } = useWorkspaceData();
   const mergedPeople = useMemo(() => {
@@ -758,6 +672,13 @@ export default function App() {
     }).catch(() => { /* non-admin or offline */ });
     return () => { active = false; };
   }, [auth.accessToken]);
+
+  // First launch / unauthenticated visitors go to the unified sign-in screen.
+  useEffect(() => {
+    if (!auth.configured || auth.loading || auth.session) return;
+    if (route.name === 'auth' || route.name === 'legal') return;
+    navigatePath('/auth');
+  }, [auth.configured, auth.loading, auth.session, route.name]);
 
   const pendingInviteCount = state.invites.filter((i) => i.status === 'Pending').length;
   const unreadThreadCount = state.threads.filter((t) => t.unread && t.status !== 'blocked').length;
@@ -1269,7 +1190,7 @@ export default function App() {
       id: `aud-${Date.now().toString().slice(-6)}`,
       queueId: itemId,
       action,
-      actor: `${testSession?.name ?? viewerPerson.name} (Admin)`,
+      actor: `${viewerPerson.name} (Admin)`,
       note,
       at: Date.now(),
     };
@@ -1333,7 +1254,7 @@ export default function App() {
       id: `aud-${now.toString().slice(-6)}`,
       queueId: itemId,
       action: 'warn',
-      actor: `${testSession?.name ?? 'Admin'} (Admin)`,
+      actor: `${'XYERO Admin'} (Admin)`,
       note: `Escalated SLA priority to ${priority}.`,
       at: now,
     };
@@ -1412,6 +1333,45 @@ export default function App() {
     notify('Demo workspace restored');
   };
 
+  // Production auth gate: unauthenticated visitors land on the unified sign-in screen
+  // (same screen for members and the two admins). Legal pages stay public.
+  if (auth.configured && !auth.loading && !auth.session && route.name !== 'auth' && route.name !== 'legal') {
+    return <AuthScreen
+      initialMode="signin"
+      signedInEmail={null}
+      theme={prefs.theme}
+      onToggleTheme={() => setState((prev) => ({ ...prev, prefs: { ...prev.prefs, theme: prev.prefs.theme === 'dark' ? 'light' : 'dark' } }))}
+      consent={state.consent}
+      onUpdateConsent={(next) => setState((prev) => ({ ...prev, consent: next }))}
+      onSignOut={handleSignOut}
+      onNavigate={navigatePath}
+      onOpenLegal={(doc) => { setLegalFromAuth(true); navigatePath(`/legal/${doc}`); }}
+      isConfigured={auth.configured}
+      signInWithGoogle={auth.signInWithGoogle}
+      requestBrevoCode={auth.requestBrevoCode}
+      verifyBrevoCode={auth.verifyBrevoCode}
+    />;
+  }
+
+  // Admin route requires real backend RBAC; otherwise send to the same sign-in page.
+  if (route.name === 'admin' && !isAdmin) {
+    return <AuthScreen
+      initialMode="signin"
+      signedInEmail={auth.session?.user.email ?? null}
+      theme={prefs.theme}
+      onToggleTheme={() => setState((prev) => ({ ...prev, prefs: { ...prev.prefs, theme: prev.prefs.theme === 'dark' ? 'light' : 'dark' } }))}
+      consent={state.consent}
+      onUpdateConsent={(next) => setState((prev) => ({ ...prev, consent: next }))}
+      onSignOut={handleSignOut}
+      onNavigate={navigatePath}
+      onOpenLegal={(doc) => { setLegalFromAuth(true); navigatePath(`/legal/${doc}`); }}
+      isConfigured={auth.configured}
+      signInWithGoogle={auth.signInWithGoogle}
+      requestBrevoCode={auth.requestBrevoCode}
+      verifyBrevoCode={auth.verifyBrevoCode}
+    />;
+  }
+
   // Standalone Admin Portal shell (RBAC-gated, completely separate from consumer feed/sidebar/dock)
   if (route.name === 'admin') {
     return (
@@ -1423,21 +1383,8 @@ export default function App() {
               onSelectSection={(sec) => navigatePath(adminPath(sec))}
               onNavigate={navigatePath}
               isAdmin={isAdmin}
-              currentSession={testSession}
-              isGuest={isGuest}
-              onAdminAuthenticated={(account) => {
-                setIsGuest(false);
-                setTestSession(account);
-                saveTestSession(account);
-                setGuestPrompt({ open: false, reason: null });
-                try {
-                  localStorage.removeItem(GUEST_STORAGE_KEY);
-                } catch {
-                  // ignore storage errors
-                }
-                notify(`Signed in to Admin Portal as ${account.name}`);
-              }}
-              onSignOut={handleTestSignOut}
+              adminEmail={auth.session?.user.email ?? null}
+              onSignOut={handleSignOut}
               theme={prefs.theme}
               onToggleTheme={() =>
                 setState((prev) => ({
@@ -1573,7 +1520,7 @@ export default function App() {
                 const next: IssuedBadgeRecord = {
                   ...record,
                   id: `bdg-${Date.now()}`,
-                  issuedBy: testSession?.name ?? 'XYERO Admin',
+                  issuedBy: 'XYERO Admin',
                   issuedAt: Date.now(),
                 };
                 setState((prev) => ({
@@ -1598,7 +1545,7 @@ export default function App() {
                   text,
                   category,
                   audience,
-                  sentBy: testSession?.name ?? 'XYERO Admin',
+                  sentBy: 'XYERO Admin',
                   sentAt: now,
                 };
                 const notice: Notice = {
@@ -1636,8 +1583,8 @@ export default function App() {
                   issuedBadges: [],
                   broadcasts: [],
                   adminConfig: DEFAULT_ADMIN_CONFIG,
-                  moderationQueue: SEED_MODERATION_QUEUE,
-                  moderationAudit: SEED_MODERATION_AUDIT,
+                  moderationQueue: [],
+                  moderationAudit: [],
                 }));
                 notify('Admin Portal demo state reset');
               }}
@@ -1708,10 +1655,8 @@ export default function App() {
         <ViewErrorBoundary label="auth">
           <Suspense fallback={<ViewFallback />}>
             <AuthScreen
-              key={authInitialMode}
-              initialMode={authInitialMode}
-              signedInEmail={testSession?.email ?? auth.session?.user.email ?? null}
-              signedInName={testSession?.name ?? null}
+              initialMode="signin"
+              signedInEmail={auth.session?.user.email ?? null}
               theme={prefs.theme}
               onToggleTheme={() =>
                 setState((prev) => ({
@@ -1721,37 +1666,12 @@ export default function App() {
               }
               consent={state.consent}
               onUpdateConsent={(next) => setState((prev) => ({ ...prev, consent: next }))}
-              onSignOut={handleTestSignOut}
-              onContinueAsGuest={state.adminConfig.guestModeEnabled ? enterGuestMode : undefined}
-              onAuthComplete={({ mode, account, consent: nextConsent }) => {
-                setIsGuest(false);
-                setTestSession(account);
-                saveTestSession(account);
-                setGuestPrompt({ open: false, reason: null });
-                try {
-                  localStorage.removeItem(GUEST_STORAGE_KEY);
-                } catch {
-                  // ignore storage errors
-                }
-                setState((prev) => ({
-                  ...prev,
-                  consent: nextConsent,
-                  profile: {
-                    ...prev.profile,
-                    name: account.name,
-                    username: account.username,
-                  },
-                }));
-                if (mode === 'signup') {
-                  setOnboardingInitialStep(nextConsent.age18Plus && nextConsent.privacyPolicy ? 2 : 1);
-                  notify(`Welcome ${account.name.split(' ')[0]} — finish setting up your profile`);
-                  navigatePath('/onboarding');
-                } else {
-                  setOnboardingInitialStep(1);
-                  notify(`Signed in as ${account.email}`);
-                  navigatePath('/');
-                }
-              }}
+              onSignOut={handleSignOut}
+              isConfigured={auth.configured}
+              isAdmin={isAdmin}
+              signInWithGoogle={auth.signInWithGoogle}
+              requestBrevoCode={auth.requestBrevoCode}
+              verifyBrevoCode={auth.verifyBrevoCode}
               onNavigate={navigatePath}
               onOpenLegal={(doc) => {
                 setLegalFromAuth(true);
@@ -1975,11 +1895,11 @@ export default function App() {
                 <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-danger ring-2 ring-panel" />
               )}
             </button>
-            {testSession || (auth.configured && auth.session) ? (
+            {auth.configured && auth.session ? (
               <button
                 type="button"
-                onClick={handleTestSignOut}
-                title={testSession?.email ?? auth.session?.user.email ?? auth.userId ?? 'Signed in'}
+                onClick={handleSignOut}
+                title={auth.session.user.email ?? auth.userId ?? 'Signed in'}
                 className="min-h-10 rounded-xl border border-line bg-subtle px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong"
               >
                 Sign out
@@ -2144,10 +2064,6 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                if (isGuest) {
-                  setGuestPrompt({ open: true, reason: 'Builder profiles' });
-                  return;
-                }
                 navigate('Profile');
               }}
               className="surface-card surface-card-interactive flex items-center gap-3 rounded-2xl p-3 text-left"
@@ -2184,13 +2100,6 @@ export default function App() {
 
         {/* Primary Screen Outlet (lazy routes with ErrorBoundary + Suspense + ViewTransition) */}
         <main className="min-w-0">
-          {isGuest && route.name !== 'home' && (
-            <PinnedGuestPost
-              compact
-              onSignIn={() => openAuth('signin')}
-              onSignUp={() => openAuth('signup')}
-            />
-          )}
           <ViewErrorBoundary label={route.name}>
             <Suspense fallback={<ViewFallback />}>
               <ViewTransition transitionKey={viewingPerson ? `person-${viewingPerson.id}` : `${route.name}-${route.name === 'project' ? route.pid : route.name === 'hub' ? `${route.hubId}-${route.tab}` : route.name === 'legal' ? route.doc : route.name === 'publicProfile' ? route.username : ''}`}>
@@ -3085,16 +2994,6 @@ export default function App() {
             />
           )}
 
-          {showSignIn && (
-            <SignInModal
-              prefs={prefs}
-              onClose={() => setShowSignIn(false)}
-              onSignInWithGoogle={auth.signInWithGoogle}
-              onSendEmailCode={auth.requestBrevoCode}
-              onVerifyEmailCode={auth.verifyBrevoCode}
-            />
-          )}
-
           {showOnboarding && (
             <OnboardingModal
               prefs={prefs}
@@ -3145,13 +3044,6 @@ export default function App() {
               }}
             />
           )}
-          <GuestPromptModal
-            open={guestPrompt.open}
-            reason={guestPrompt.reason}
-            onClose={() => setGuestPrompt({ open: false, reason: null })}
-            onSignIn={() => openAuth('signin')}
-            onSignUp={() => openAuth('signup')}
-          />
         </Suspense>
       </ViewErrorBoundary>
 
