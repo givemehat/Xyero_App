@@ -770,6 +770,7 @@ app.post('/api/blocks', async (c) => {
 const reportSchema = z.object({
   entity_type: z.enum(['listing', 'comment', 'message', 'profile']),
   entity_id: z.string().min(1).max(120),
+  target_user_id: z.string().max(120).optional(),
   reason_code: z.string().min(3).max(100),
   priority: z.enum(['legal_order', 'nudity_impersonation', 'sgi_takedown', 'standard']).default('standard'),
   details: z.string().max(1000).optional(),
@@ -788,6 +789,7 @@ app.post('/api/reports', async (c) => {
   const slaHours = SLA_HOURS[p.priority];
   const row = {
     entity_type: p.entity_type, entity_id: p.entity_id, reported_by: auth.userId,
+    target_user_id: p.target_user_id ?? null,
     reason_code: sanitizePlainText(p.reason_code, 100), priority: p.priority,
     sla_due_at: new Date(Date.now() + slaHours * 3600_000).toISOString(),
     evidence_hash: await evidenceHash({ p, by: auth.userId, at: Date.now() }),
@@ -870,6 +872,136 @@ app.delete('/api/account', async (c) => {
   if (!r.ok) return c.json({ error: 'Could not schedule erasure' }, 502);
   const rows = (await r.json()) as Array<Record<string, unknown>>;
   return c.json({ receipt: rows[0] ?? null, note: 'Erasure scheduled after 48h notice; consents revoked immediately.' }, 202);
+});
+
+// ---------------------------------------------------------------------------
+// UI-upgrade bindings: profile, notifications, admin, hubs/events, search
+// ---------------------------------------------------------------------------
+app.patch('/api/profile', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const body = (await c.req.json().catch(() => null)) as { profile?: unknown; avatar_url?: string } | null;
+  if (!body?.profile || typeof body.profile !== 'object') return c.json({ error: 'profile required' }, 400);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/update_my_profile', {
+    method: 'POST', userToken: auth.token,
+    body: JSON.stringify({ p_profile: body.profile, p_avatar_url: body.avatar_url ?? null }),
+  });
+  if (!r.ok) return c.json({ error: 'Could not save profile', detail: (await r.text()).slice(0, 200) }, 400);
+  return c.json({ ok: true });
+});
+
+app.get('/api/notifications', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const r = await sbFetch(
+    c.env,
+    `/rest/v1/notifications?select=*&user_id=eq.${encodeURIComponent(auth.userId)}&order=created_at.desc&limit=100`,
+    { userToken: auth.token }
+  );
+  if (!r.ok) return c.json({ error: 'Could not load notifications' }, 502);
+  return c.json({ items: await r.json() }, 200, { 'Cache-Control': 'private, no-store' });
+});
+
+app.post('/api/notifications/:id/read', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/mark_notification_read', {
+    method: 'POST', userToken: auth.token,
+    body: JSON.stringify({ p_id: c.req.param('id') }),
+  });
+  return c.json({ ok: r.ok }, r.ok ? 200 : 400);
+});
+
+app.post('/api/notifications/read-all', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/mark_all_notifications_read', {
+    method: 'POST', userToken: auth.token, body: '{}',
+  });
+  return c.json({ updated: r.ok ? await r.json() : 0 }, r.ok ? 200 : 400);
+});
+
+async function requireAdmin(env: Bindings, token: string, userId: string): Promise<boolean> {
+  const r = await sbFetch(env, `/rest/v1/admins?select=role&user_id=eq.${encodeURIComponent(userId)}&limit=1`, {
+    useServiceRole: true,
+  });
+  if (!r.ok) return false;
+  const rows = (await r.json()) as Array<{ role: string }>;
+  return rows.length > 0;
+}
+
+app.get('/api/admin/queue', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  if (!(await requireAdmin(c.env, auth.token, auth.userId))) return c.json({ error: 'Admin only' }, 403);
+  const status = c.req.query('status') ?? 'open';
+  const r = await sbFetch(
+    c.env,
+    `/rest/v1/moderation_queue?select=*&status=eq.${encodeURIComponent(status)}&order=sla_due_at.asc&limit=200`,
+    { useServiceRole: true }
+  );
+  if (!r.ok) return c.json({ error: 'Could not load queue' }, 502);
+  return c.json({ items: await r.json() }, 200, { 'Cache-Control': 'private, no-store' });
+});
+
+app.post('/api/admin/action', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'Authentication required' }, 401);
+  if (!(await requireAdmin(c.env, auth.token, auth.userId))) return c.json({ error: 'Admin only' }, 403);
+  const parsed = z.object({
+    item_id: z.string().uuid(),
+    action: z.enum(['hide', 'remove', 'warn', 'suspend', 'ban', 'restore', 'dismiss']),
+    note: z.string().max(1000).default(''),
+  }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid action' }, 400);
+  const r = await sbFetch(c.env, '/rest/v1/rpc/admin_moderate', {
+    method: 'POST', useServiceRole: true,
+    body: JSON.stringify({
+      p_item_id: parsed.data.item_id,
+      p_action: parsed.data.action,
+      p_note: parsed.data.note,
+    }),
+  });
+  if (!r.ok) return c.json({ error: 'Moderation action failed', detail: (await r.text()).slice(0, 200) }, 400);
+  return c.json({ ok: true });
+});
+
+app.get('/api/hubs', async (c) => {
+  const r = await sbFetch(c.env, '/rest/v1/hubs?select=*&order=members_count.desc&limit=100');
+  if (!r.ok) return c.json({ error: 'Could not load hubs' }, 502);
+  return c.json({ items: await r.json() }, 200, { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' });
+});
+
+app.get('/api/events', async (c) => {
+  const r = await sbFetch(c.env, '/rest/v1/events?select=*&order=created_at.desc&limit=100');
+  if (!r.ok) return c.json({ error: 'Could not load events' }, 502);
+  return c.json({ items: await r.json() }, 200, { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' });
+});
+
+app.get('/api/search', async (c) => {
+  const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+  const type = c.req.query('type') ?? 'all';
+  if (q.length < 2) return c.json({ people: [], projects: [], hubs: [], events: [] });
+  const like = `*${q.replace(/[%*]/g, '')}*`;
+  const tasks: Promise<[string, unknown[]]>[] = [];
+  if (type === 'all' || type === 'people') {
+    tasks.push(sbFetch(c.env, `/rest/v1/public_profiles?select=id,name,role,college,photo,skills&or=(name.ilike.${like},role.ilike.${like})&limit=20`)
+      .then(async (r) => ['people', r.ok ? await r.json() : []] as [string, unknown[]]));
+  }
+  if (type === 'all' || type === 'projects') {
+    tasks.push(sbFetch(c.env, `/rest/v1/public_listings?select=id,title,description,project_pid,topic,status,created_at&or=(title.ilike.${like},description.ilike.${like},project_pid.ilike.${like})&limit=20`)
+      .then(async (r) => ['projects', r.ok ? await r.json() : []] as [string, unknown[]]));
+  }
+  if (type === 'all' || type === 'hubs') {
+    tasks.push(sbFetch(c.env, `/rest/v1/hubs?select=id,name,tagline,domain,members_count&or=(name.ilike.${like},tagline.ilike.${like})&limit=10`)
+      .then(async (r) => ['hubs', r.ok ? await r.json() : []] as [string, unknown[]]));
+  }
+  if (type === 'all' || type === 'events') {
+    tasks.push(sbFetch(c.env, `/rest/v1/events?select=id,title,kind,date_label,domain&title=ilike.${like}&limit=10`)
+      .then(async (r) => ['events', r.ok ? await r.json() : []] as [string, unknown[]]));
+  }
+  const results = Object.fromEntries(await Promise.all(tasks));
+  return c.json({ people: [], projects: [], hubs: [], events: [], ...results });
 });
 
 // Any unmatched /api/* returns JSON 404 (never the SPA index.html).

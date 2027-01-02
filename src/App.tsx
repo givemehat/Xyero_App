@@ -678,6 +678,74 @@ export default function App() {
     return () => { active = false; };
   }, [auth.accessToken, commentsPost?.id, visiblePeople, viewerPerson]);
 
+  // Hydrate server notifications when authenticated (seed notices remain as demo fallback).
+  useEffect(() => {
+    if (!auth.accessToken) return;
+    let active = true;
+    void workerApi.listNotifications(auth.accessToken).then(({ items }) => {
+      if (!active || !Array.isArray(items) || items.length === 0) return;
+      setState((prev) => {
+        const existing = new Set(prev.notices.map((n) => n.id));
+        const added: Notice[] = items
+          .filter((row) => typeof row.id === 'string' && !existing.has(row.id))
+          .map((row) => ({
+            id: String(row.id),
+            title: String(row.title ?? 'Update'),
+            text: String(row.body ?? ''),
+            category: (['Connections', 'Applications', 'Projects', 'Wellbeing', 'Hubs'].includes(row.category)
+              ? row.category
+              : 'Projects') as Notice['category'],
+            unread: Boolean(row.unread),
+            stamp: Date.parse(String(row.created_at)) || Date.now(),
+            target: (['inbox', 'project', 'applications', 'profile', 'hub'].includes(row.target)
+              ? row.target
+              : 'inbox') as Notice['target'],
+            refId: row.ref_id ? String(row.ref_id) : undefined,
+          }));
+        if (!added.length) return prev;
+        return { ...prev, notices: [...added, ...prev.notices] };
+      });
+    }).catch(() => { /* silent: demo notices available */ });
+    return () => { active = false; };
+  }, [auth.accessToken]);
+
+  // Hydrate server moderation queue for real admins (403 silently ignored for non-admins).
+  useEffect(() => {
+    if (!auth.accessToken) return;
+    let active = true;
+    void workerApi.adminQueue(auth.accessToken).then(({ items }) => {
+      if (!active || !Array.isArray(items) || items.length === 0) return;
+      setState((prev) => {
+        const existing = new Set(prev.moderationQueue.map((m) => m.id));
+        const added: ModerationItem[] = items
+          .filter((row) => typeof row.id === 'string' && !existing.has(row.id))
+          .map((row) => ({
+            id: String(row.id),
+            entityType: (['listing', 'comment', 'message', 'profile'].includes(row.entity_type)
+              ? row.entity_type
+              : 'listing') as ModerationItem['entityType'],
+            entityId: String(row.entity_id ?? ''),
+            targetTitle: String(row.reason_code ?? 'Reported content'),
+            targetExcerpt: '',
+            targetAuthor: '',
+            reporterName: String(row.reported_by ?? ''),
+            reasonCode: String(row.reason_code ?? 'Report'),
+            priority: (['legal_order', 'nudity_impersonation', 'sgi_takedown', 'standard'].includes(row.priority)
+              ? row.priority
+              : 'standard') as ModerationItem['priority'],
+            status: row.status === 'actioned' || row.status === 'dismissed' ? row.status : 'open',
+            sgiFlag: Boolean(row.sgi_flag),
+            createdAt: Date.parse(String(row.received_at)) || Date.now(),
+            slaDueAt: Date.parse(String(row.sla_due_at)) || Date.now(),
+            moderatorNote: row.action_taken ? String(row.action_taken) : undefined,
+          }));
+        if (!added.length) return prev;
+        return { ...prev, moderationQueue: [...added, ...prev.moderationQueue] };
+      });
+    }).catch(() => { /* non-admin or offline */ });
+    return () => { active = false; };
+  }, [auth.accessToken]);
+
   const pendingInviteCount = state.invites.filter((i) => i.status === 'Pending').length;
   const unreadThreadCount = state.threads.filter((t) => t.unread && t.status !== 'blocked').length;
   const unreadNoticeCount = state.notices.filter((n) => n.unread).length;
@@ -1157,6 +1225,18 @@ export default function App() {
         },
       };
     });
+    syncWrite(() =>
+      workerApi.report(
+        {
+          entity_type: 'comment',
+          entity_id: comment.id,
+          target_user_id: comment.author.id,
+          reason_code: reason,
+          priority,
+        },
+        auth.accessToken
+      )
+    );
     notify(`Reported (${reason}) · queued in Moderation`, {
       actionLabel: `Block @${comment.author.username}`,
       durationMs: 6000,
@@ -1221,6 +1301,9 @@ export default function App() {
         moderationAudit: [audit, ...prev.moderationAudit],
       };
     });
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(itemId)) {
+      syncWrite(() => workerApi.adminAction({ item_id: itemId, action, note }, auth.accessToken));
+    }
     notify(`Recorded ${action} action on ${itemId}`);
   };
 
@@ -1588,6 +1671,7 @@ export default function App() {
                   joinedHubIds,
                   avatarUrl: avatarUrl ?? prev.avatarUrl,
                 }));
+                syncWrite(() => workerApi.updateProfile(profile, avatarUrl, auth.accessToken));
                 notify('Welcome to XYERO — builder profile saved');
                 navigatePath('/');
               }}
@@ -2151,6 +2235,7 @@ export default function App() {
                       profile: nextProfile,
                       avatarUrl: nextAvatar ?? prev.avatarUrl,
                     }));
+                    syncWrite(() => workerApi.updateProfile(nextProfile, nextAvatar, auth.accessToken));
                     notify('Profile saved');
                   }}
                 />
@@ -2240,12 +2325,13 @@ export default function App() {
                   onUpdatePrefs={(next) =>
                     setState((prev) => ({ ...prev, notificationPrefs: next }))
                   }
-                  onReadAll={() =>
+                  onReadAll={() => {
                     setState((prev) => ({
                       ...prev,
                       notices: prev.notices.map((n) => ({ ...n, unread: false })),
-                    }))
-                  }
+                    }));
+                    syncWrite(() => workerApi.readAllNotifications(auth.accessToken));
+                  }}
                   onOpenNotice={(n) => {
                     setState((prev) => ({
                       ...prev,
@@ -2253,6 +2339,9 @@ export default function App() {
                         item.id === n.id ? { ...item, unread: false } : item
                       ),
                     }));
+                    if (n.id && !n.id.startsWith('seed-') && !n.id.startsWith('ntf-')) {
+                      syncWrite(() => workerApi.readNotification(n.id, auth.accessToken));
+                    }
                     if (n.target === 'hub' && n.refId) {
                       const hub = state.hubs.find((h) => h.id === n.refId);
                       if (hub) {

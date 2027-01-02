@@ -45,7 +45,7 @@ export const workerApi = {
     }),
   report: (input: {
     entity_type: 'listing' | 'comment' | 'message' | 'profile';
-    entity_id: string; reason_code: string;
+    entity_id: string; target_user_id?: string; reason_code: string;
     priority?: 'legal_order' | 'nudity_impersonation' | 'sgi_takedown' | 'standard';
     sgi_flag?: boolean;
   }, token: string | null) =>
@@ -100,4 +100,29 @@ export const workerApi = {
     workerFetch<{ deleted: boolean }>(`/docs/${kind}/${encodeURIComponent(id)}`, token, {
       method: 'DELETE',
     }),
+
+  updateProfile: (profile: unknown, avatarUrl: string | undefined, token: string | null) =>
+    workerFetch<{ ok: boolean }>('/profile', token, {
+      method: 'PATCH',
+      body: JSON.stringify({ profile, avatar_url: avatarUrl ?? null }),
+    }),
+
+  listNotifications: (token: string | null) =>
+    workerFetch<{ items: any[] }>('/notifications', token),
+  readNotification: (id: string, token: string | null) =>
+    workerFetch<{ ok: boolean }>(`/notifications/${encodeURIComponent(id)}/read`, token, { method: 'POST' }),
+  readAllNotifications: (token: string | null) =>
+    workerFetch<{ updated: number }>('/notifications/read-all', token, { method: 'POST' }),
+
+  adminQueue: (token: string | null, status = 'open') =>
+    workerFetch<{ items: any[] }>(`/admin/queue?status=${encodeURIComponent(status)}`, token),
+  adminAction: (input: { item_id: string; action: string; note?: string }, token: string | null) =>
+    workerFetch<{ ok: boolean }>('/admin/action', token, { method: 'POST', body: JSON.stringify(input) }),
+
+  hubs: () => workerFetch<{ items: any[] }>('/hubs', null),
+  events: () => workerFetch<{ items: any[] }>('/events', null),
+  search: (q: string, type = 'all') =>
+    workerFetch<{ people: any[]; projects: any[]; hubs: any[]; events: any[] }>(
+      `/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}`, null
+    ),
 };
