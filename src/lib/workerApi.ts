@@ -35,6 +35,7 @@ export const workerApi = {
     title: string; description: string; topic: string; category: string; mode: string;
     commitment: string; tags: string[]; roles_json: Array<{ name: string; capacity: number; filled: number }>;
     links_json?: Array<{ label: string; url: string }>;
+    images_json?: string[]; youtube_url?: string;
     cover_image?: string; cover_title?: string; cover_subtitle?: string; is_sgi_labelled: boolean;
   }, token: string | null) =>
     workerFetch<{ project: any }>('/projects', token, { method: 'POST', body: JSON.stringify(input) }),
@@ -45,7 +46,7 @@ export const workerApi = {
     }),
   report: (input: {
     entity_type: 'listing' | 'comment' | 'message' | 'profile';
-    entity_id: string; target_user_id?: string; reason_code: string;
+    entity_id: string; reason_code: string;
     priority?: 'legal_order' | 'nudity_impersonation' | 'sgi_takedown' | 'standard';
     sgi_flag?: boolean;
   }, token: string | null) =>
@@ -114,6 +115,8 @@ export const workerApi = {
   readAllNotifications: (token: string | null) =>
     workerFetch<{ updated: number }>('/notifications/read-all', token, { method: 'POST' }),
 
+  adminMe: (token: string | null) =>
+    workerFetch<{ is_admin: boolean }>('/admin/me', token),
   adminQueue: (token: string | null, status = 'open') =>
     workerFetch<{ items: any[] }>(`/admin/queue?status=${encodeURIComponent(status)}`, token),
   adminAction: (input: { item_id: string; action: string; note?: string }, token: string | null) =>

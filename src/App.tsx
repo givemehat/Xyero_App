@@ -589,7 +589,20 @@ export default function App() {
     [state.profile, state.avatarUrl]
   );
 
-  const isAdmin = isAdminAccount(testSession) && !isGuest;
+  // Real backend admin RBAC: in production (Supabase configured), client-side test
+  // sessions never grant admin access — only the `admins` table can.
+  const [serverAdmin, setServerAdmin] = useState(false);
+  useEffect(() => {
+    if (!auth.accessToken) { setServerAdmin(false); return; }
+    let active = true;
+    void workerApi.adminMe(auth.accessToken)
+      .then((d) => { if (active) setServerAdmin(Boolean(d.is_admin)); })
+      .catch(() => { if (active) setServerAdmin(false); });
+    return () => { active = false; };
+  }, [auth.accessToken]);
+  const isAdmin = auth.configured
+    ? serverAdmin
+    : isAdminAccount(testSession) && !isGuest;
 
   const { data: liveData } = useWorkspaceData();
   const mergedPeople = useMemo(() => {
@@ -1230,7 +1243,6 @@ export default function App() {
         {
           entity_type: 'comment',
           entity_id: comment.id,
-          target_user_id: comment.author.id,
           reason_code: reason,
           priority,
         },
@@ -1434,7 +1446,7 @@ export default function App() {
                 }))
               }
               people={mergedPeople}
-              posts={state.posts}
+              posts={mergedPosts}
               hiddenPostIds={state.hiddenPostIds}
               featuredPostIds={state.featuredPostIds}
               hubs={state.hubs}
@@ -2881,6 +2893,8 @@ export default function App() {
                         tags: post.tags,
                         roles_json: post.roles.map((r) => ({ name: r.name, capacity: r.capacity, filled: 0 })),
                         links_json: post.links ?? [],
+                        images_json: post.images ?? [],
+                        youtube_url: post.youtubeUrl,
                         cover_image: post.coverImage,
                         cover_title: post.coverTitle,
                         cover_subtitle: post.coverSubtitle,

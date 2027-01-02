@@ -93,9 +93,40 @@ app.use('/api/*', async (c, next) => {
     c.header('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     c.header('Access-Control-Max-Age', '86400');
   }
+  c.header('X-Frame-Options', 'DENY');
+  c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (c.req.method === 'OPTIONS') return c.body(null, 204);
   if (c.env.MAINTENANCE_MODE === 'true' && c.req.method !== 'GET') {
     return c.json({ error: 'Maintenance mode active' }, 503);
+  }
+
+  // CSRF defense-in-depth: reject state-changing requests from unapproved origins
+  // (Bearer JWT auth already prevents automatic cookie attachment cross-origin).
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    const origin = c.req.header('Origin');
+    const referer = c.req.header('Referer');
+    if (origin && !resolveAllowedOrigin(c.env, origin)) {
+      return c.json({ error: 'Origin not allowed' }, 403);
+    }
+    if (!origin && referer) {
+      try {
+        if (!resolveAllowedOrigin(c.env, new URL(referer).origin)) {
+          return c.json({ error: 'Referer not allowed' }, 403);
+        }
+      } catch {
+        return c.json({ error: 'Invalid Referer' }, 403);
+      }
+    }
+  }
+
+  // Global coarse sliding-window limiter per client IP on writes (400/10 min).
+  // Reads are cacheable and unbounded by IP; authenticated writes also have per-user limits.
+  if (c.env.SUPABASE_URL && c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    const ip = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0] ?? 'local';
+    const ipHash = await evidenceHash(ip);
+    if (!(await allowRate(c.env, `ip:${ipHash}`, 'api_write_global', 400, 600))) {
+      return c.json({ error: 'Too many requests' }, 429, { 'Retry-After': '600' });
+    }
   }
   await next();
 });
@@ -139,7 +170,7 @@ app.get('/api/feed', async (c) => {
   if (!parsed.success) return c.json({ error: 'Invalid feed query' }, 400);
   const { limit, cursor, topic } = parsed.data;
   const params = new URLSearchParams({
-    select: 'id,title,description,type,event,deadline,owner_id,owner_name,owner_role,owner_college,owner_photo,skills_needed,slots,total_slots,status,created_at,project_pid,domain_topic,mode,commitment,cover_image,cover_title,cover_subtitle,is_sgi_labelled,likes_count,comments_count,reshares_count,saves_count',
+    select: 'id,title,description,type,event,deadline,owner_id,owner_name,owner_role,owner_college,owner_photo,skills_needed,slots,total_slots,status,created_at,project_pid,domain_topic,mode,commitment,cover_image,cover_title,cover_subtitle,is_sgi_labelled,roles_json,links_json,images_json,youtube_url,likes_count,comments_count,reshares_count,saves_count',
     order: 'created_at.desc',
     limit: String(limit),
   });
@@ -189,8 +220,8 @@ app.post('/api/reactions/toggle', async (c) => {
     }),
   });
   if (!r.ok) {
-    const text = await r.text().catch(() => '');
-    return c.json({ error: 'Could not toggle reaction', detail: text.slice(0, 200) }, r.status as 400 | 500);
+    console.error('toggle reaction upstream failed', r.status);
+    return c.json({ error: 'Could not toggle reaction' }, 502);
   }
   return c.json({ active: (await r.json()) as boolean });
 });
@@ -217,8 +248,8 @@ app.post('/api/reshares/toggle', async (c) => {
     }),
   });
   if (!r.ok) {
-    const text = await r.text().catch(() => '');
-    return c.json({ error: 'Could not toggle reshare', detail: text.slice(0, 200) }, r.status as 400 | 500);
+    console.error('toggle reshare upstream failed', r.status);
+    return c.json({ error: 'Could not toggle reshare' }, 502);
   }
   return c.json({ active: (await r.json()) as boolean });
 });
@@ -332,8 +363,8 @@ app.post('/api/applications/accept', async (c) => {
     }),
   });
   if (!r.ok) {
-    const text = await r.text().catch(() => '');
-    return c.json({ error: 'Could not accept application', detail: text.slice(0, 200) }, r.status as 400 | 500);
+    console.error('accept application upstream failed', r.status);
+    return c.json({ error: 'Could not accept application' }, 502);
   }
   return c.json({ ok: true });
 });
@@ -438,7 +469,8 @@ app.post('/api/auth/request-code', async (c) => {
     await sbFetch(c.env, `/rest/v1/auth_otp_codes?email=eq.${encodeURIComponent(email)}&used_at=is.null`, {
       method: 'PATCH', useServiceRole: true, body: JSON.stringify({ used_at: new Date().toISOString() }),
     });
-    return c.json({ error: 'Email delivery failed', detail: sent.error }, 502);
+    console.error('Brevo delivery failed', sent.error);
+    return c.json({ error: 'Email delivery failed — please retry shortly' }, 502);
   }
   return c.json({ ok: true, expires_in_sec: 600 }, 200, { 'Cache-Control': 'private, no-store' });
 });
@@ -530,6 +562,8 @@ const projectSchema = z.object({
     filled: z.number().int().min(0).max(10).default(0),
   })).max(4).default([]),
   links_json: z.array(z.object({ label: z.string().max(60), url: z.string().max(500) })).max(4).default([]),
+  images_json: z.array(z.string().max(270000)).max(4).default([]),
+  youtube_url: z.string().max(500).optional(),
   cover_image: z.string().max(500).optional(),
   cover_title: z.string().max(120).optional(),
   cover_subtitle: z.string().max(200).optional(),
@@ -559,6 +593,11 @@ app.post('/api/projects', async (c) => {
       p_tags: p.tags.map((t) => sanitizePlainText(t, 30)),
       p_roles_json: p.roles_json.map((x) => ({ ...x, name: sanitizePlainText(x.name, 80) })),
       p_links_json: links,
+      p_images_json: p.images_json.filter((s) =>
+        safeUrl(s) !== '' ||
+        /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(s)
+      ).slice(0, 4),
+      p_youtube_url: p.youtube_url ? safeUrl(p.youtube_url) || null : null,
       p_cover_image: p.cover_image ? safeUrl(p.cover_image) || null : null,
       p_cover_title: p.cover_title ? sanitizePlainText(p.cover_title, 120) : null,
       p_cover_subtitle: p.cover_subtitle ? sanitizePlainText(p.cover_subtitle, 200) : null,
@@ -692,7 +731,7 @@ app.post('/api/outreach', async (c) => {
       status: 'pending',
     }),
   });
-  if (!r.ok) return c.json({ error: 'Could not send outreach', detail: (await r.text()).slice(0, 240) }, 400);
+  if (!r.ok) { console.error('outreach insert failed', r.status); return c.json({ error: 'Could not send outreach' }, 400); }
   return c.json({ outreach: await r.json() }, 201);
 });
 
@@ -770,7 +809,6 @@ app.post('/api/blocks', async (c) => {
 const reportSchema = z.object({
   entity_type: z.enum(['listing', 'comment', 'message', 'profile']),
   entity_id: z.string().min(1).max(120),
-  target_user_id: z.string().max(120).optional(),
   reason_code: z.string().min(3).max(100),
   priority: z.enum(['legal_order', 'nudity_impersonation', 'sgi_takedown', 'standard']).default('standard'),
   details: z.string().max(1000).optional(),
@@ -787,9 +825,24 @@ app.post('/api/reports', async (c) => {
   if (!(await allowRate(c.env, `u:${auth.userId}`, 'report', 10, 600))) return rateDenied(c, 600);
   const p = parsed.data;
   const slaHours = SLA_HOURS[p.priority];
+  // IDOR/abuse guard: never trust a client-supplied target_user_id for suspend/ban.
+  // Derive the entity's real owner/author server-side.
+  const entityLookup: Record<string, string> = {
+    listing: `/rest/v1/listings?select=owner_id&id=eq.${encodeURIComponent(p.entity_id)}&limit=1`,
+    comment: `/rest/v1/comments?select=author_id&id=eq.${encodeURIComponent(p.entity_id)}&limit=1`,
+    message: `/rest/v1/messages?select=sender_id&id=eq.${encodeURIComponent(p.entity_id)}&limit=1`,
+  };
+  let targetUserId: string | null = p.entity_type === 'profile' ? p.entity_id : null;
+  if (entityLookup[p.entity_type]) {
+    const er = await sbFetch(c.env, entityLookup[p.entity_type], { useServiceRole: true });
+    if (er.ok) {
+      const rows = (await er.json()) as Array<Record<string, string>>;
+      targetUserId = rows[0]?.owner_id ?? rows[0]?.author_id ?? rows[0]?.sender_id ?? null;
+    }
+  }
   const row = {
     entity_type: p.entity_type, entity_id: p.entity_id, reported_by: auth.userId,
-    target_user_id: p.target_user_id ?? null,
+    target_user_id: targetUserId,
     reason_code: sanitizePlainText(p.reason_code, 100), priority: p.priority,
     sla_due_at: new Date(Date.now() + slaHours * 3600_000).toISOString(),
     evidence_hash: await evidenceHash({ p, by: auth.userId, at: Date.now() }),
@@ -882,11 +935,12 @@ app.patch('/api/profile', async (c) => {
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   const body = (await c.req.json().catch(() => null)) as { profile?: unknown; avatar_url?: string } | null;
   if (!body?.profile || typeof body.profile !== 'object') return c.json({ error: 'profile required' }, 400);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'profile_edit', 20, 600))) return rateDenied(c, 600);
   const r = await sbFetch(c.env, '/rest/v1/rpc/update_my_profile', {
     method: 'POST', userToken: auth.token,
     body: JSON.stringify({ p_profile: body.profile, p_avatar_url: body.avatar_url ?? null }),
   });
-  if (!r.ok) return c.json({ error: 'Could not save profile', detail: (await r.text()).slice(0, 200) }, 400);
+  if (!r.ok) { console.error('profile update failed', r.status); return c.json({ error: 'Could not save profile' }, 400); }
   return c.json({ ok: true });
 });
 
@@ -930,6 +984,13 @@ async function requireAdmin(env: Bindings, token: string, userId: string): Promi
   return rows.length > 0;
 }
 
+app.get('/api/admin/me', async (c) => {
+  const auth = await requireUserId(c.env, c.req.header('Authorization'));
+  if (!auth) return c.json({ is_admin: false }, 401);
+  const ok = await requireAdmin(c.env, auth.token, auth.userId);
+  return c.json({ is_admin: ok }, 200, { 'Cache-Control': 'private, no-store' });
+});
+
 app.get('/api/admin/queue', async (c) => {
   const auth = await requireUserId(c.env, c.req.header('Authorization'));
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
@@ -948,6 +1009,7 @@ app.post('/api/admin/action', async (c) => {
   const auth = await requireUserId(c.env, c.req.header('Authorization'));
   if (!auth) return c.json({ error: 'Authentication required' }, 401);
   if (!(await requireAdmin(c.env, auth.token, auth.userId))) return c.json({ error: 'Admin only' }, 403);
+  if (!(await allowRate(c.env, `u:${auth.userId}`, 'admin_action', 60, 600))) return rateDenied(c, 600);
   const parsed = z.object({
     item_id: z.string().uuid(),
     action: z.enum(['hide', 'remove', 'warn', 'suspend', 'ban', 'restore', 'dismiss']),
@@ -962,7 +1024,7 @@ app.post('/api/admin/action', async (c) => {
       p_note: parsed.data.note,
     }),
   });
-  if (!r.ok) return c.json({ error: 'Moderation action failed', detail: (await r.text()).slice(0, 200) }, 400);
+  if (!r.ok) { console.error('moderation action failed', r.status); return c.json({ error: 'Moderation action failed' }, 400); }
   return c.json({ ok: true });
 });
 
@@ -981,6 +1043,8 @@ app.get('/api/events', async (c) => {
 app.get('/api/search', async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 100);
   const type = c.req.query('type') ?? 'all';
+  const ipHash = await evidenceHash(c.req.header('CF-Connecting-IP') ?? 'local');
+  if (!(await allowRate(c.env, `ip:${ipHash}`, 'search', 60, 600))) return rateDenied(c, 600);
   if (q.length < 2) return c.json({ people: [], projects: [], hubs: [], events: [] });
   const like = `*${q.replace(/[%*]/g, '')}*`;
   const tasks: Promise<[string, unknown[]]>[] = [];

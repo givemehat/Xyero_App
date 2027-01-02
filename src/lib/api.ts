@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { workerApi } from './workerApi';
 import { ASSETS } from '../data/seed';
+import { safeUrl } from './engine';
 import type { DomainTopic, Person, Post, ProjectRoleSlot } from '../types';
 
 interface SbPublicProfile {
@@ -56,6 +57,8 @@ interface SbPublicListing {
   is_sgi_labelled?: boolean | null;
   roles_json?: ProjectRoleSlot[] | null;
   links_json?: { label: string; url: string }[] | null;
+  images_json?: string[] | null;
+  youtube_url?: string | null;
   likes_count?: number | null;
   comments_count?: number | null;
 }
@@ -119,7 +122,7 @@ export async function fetchLiveWorkspaceData(): Promise<{ people: Person[]; post
         .limit(100),
       supabase
         .from('public_listings')
-        .select('id,title,description,type,event,deadline,owner_id,owner_name,owner_role,owner_college,owner_photo,skills_needed,slots,total_slots,status,created_at,project_pid,domain_topic,mode,commitment,cover_image,cover_title,cover_subtitle,is_sgi_labelled,roles_json,links_json,likes_count,comments_count')
+        .select('id,title,description,type,event,deadline,owner_id,owner_name,owner_role,owner_college,owner_photo,skills_needed,slots,total_slots,status,created_at,project_pid,domain_topic,mode,commitment,cover_image,cover_title,cover_subtitle,is_sgi_labelled,roles_json,links_json,images_json,youtube_url,likes_count,comments_count')
         .order('created_at', { ascending: false })
         .limit(50),
     ]);
@@ -259,6 +262,22 @@ export async function fetchLiveWorkspaceData(): Promise<{ people: Person[]; post
       roles,
       objectives: l.event ? [`Event / Sprint: ${l.event}`] : undefined,
       links: Array.isArray(l.links_json) ? l.links_json : undefined,
+      images: Array.isArray(l.images_json) ? l.images_json : undefined,
+      youtubeUrl: l.youtube_url ?? undefined,
+      youtubeId: (() => {
+        const u = l.youtube_url ? safeUrl(l.youtube_url) : '';
+        if (!u) return undefined;
+        try {
+          const parsed = new URL(u);
+          const host = parsed.hostname.toLowerCase();
+          if (host === 'youtu.be') return parsed.pathname.replace(/^\/+/, '').split('/')[0]?.slice(0, 11);
+          if (host.includes('youtube.com')) {
+            return parsed.searchParams.get('v')?.slice(0, 11)
+              ?? parsed.pathname.match(/^\/(embed|shorts|live)\/([A-Za-z0-9_-]{11})/)?.[2];
+          }
+        } catch { /* ignore */ }
+        return undefined;
+      })(),
       likes: l.likes_count ?? 0,
       commentCount: l.comments_count ?? 0,
       timeAgo: relativeTime(l.created_at),
