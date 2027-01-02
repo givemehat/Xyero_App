@@ -80,14 +80,20 @@ workers.dev hosts.
 
 ## Rollback to the old RIVQ site
 
-Cloudflare keeps Worker deployment history. Last old-site deployment on `xyro-app`:
+Cloudflare keeps Worker version history. Last old-site **code version** on `xyro-app`
+(the 2026-12-31 RIVQ v1.3.0 deploy; the `72e7d246…` id from the API is the deployment,
+rollback needs the version id):
 
-- deployment `72e7d246-1c3c-4e1a-a20d-6c6a1bd50ec2` (2026-12-31, source `cf_cli`, v1.3.0)
+- old RIVQ version: `085f322c-8e5d-49a5-b8b9-d50cbee932d4` (2026-12-31 10:24 UTC)
+- current XYERO version: `8e552d40-b769-4505-bf52-2081dd9c42f8` (2027-01-02 12:05 UTC)
 
 ```bash
 npx wrangler deployments list --name xyro-app
-npx wrangler rollback 72e7d246-1c3c-4e1a-a20d-6c6a1bd50ec2 --name xyro-app
+npx wrangler rollback 085f322c-8e5d-49a5-b8b9-d50cbee932d4 --name xyro-app -y
 ```
+
+After a rollback, redeploy XYERO later with
+`npx wrangler deploy --config wrangler.xyro-app.toml`.
 
 Local emergency backup (gitignored, ~19 MB):
 
