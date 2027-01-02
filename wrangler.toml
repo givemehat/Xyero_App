@@ -8,11 +8,13 @@ directory = "./dist"
 not_found_handling = "single-page-application"
 binding = "ASSETS"
 
-# Custom domain routing (live)
-routes = [
-  { pattern = "xyero.space", custom_domain = true },
-  { pattern = "www.xyero.space", custom_domain = true }
-]
+# Old `xyro-app` worker + `xyero.space` domain are preserved untouched (separate account).
+# This Worker deploys to `xyero-app.rajnisihsingh.workers.dev` in the Rajnisihsingh account.
+# To bind a custom domain later, add the zone to this account and uncomment:
+# routes = [
+#   { pattern = "xyero.space", custom_domain = true },
+#   { pattern = "www.xyero.space", custom_domain = true }
+# ]
 
 [triggers]
 crons = ["*/5 * * * *"]
