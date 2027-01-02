@@ -317,10 +317,9 @@ export default function App() {
   const [welcomeHubId, setWelcomeHubId] = useState<string | null>(null);
   const [commentsPost, setCommentsPost] = useState<Post | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
-  // Guest/test-account modes removed from production UI; auth is required for writes.
-  const isGuest = false;
-
   const auth = useAuthSession();
+  // Read-only guest preview (session-only, no test accounts); writes require sign-in.
+  const [isGuest, setIsGuest] = useState(false);
   const syncWarned = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const headerSpecular = useSpecularPointer();
@@ -486,7 +485,20 @@ export default function App() {
     navigatePath('/auth');
   };
 
-  const requireAuth = (_reason: string): boolean => Boolean(auth.session || !auth.configured);
+  const enterGuestMode = () => {
+    setIsGuest(true);
+    navigatePath('/');
+    notify('Guest preview · sign in to create, match, and message');
+  };
+
+  const requireAuth = (reason: string): boolean => {
+    if (isGuest) {
+      notify(`Sign in to ${reason.toLowerCase()}`);
+      navigatePath('/auth');
+      return false;
+    }
+    return true;
+  };
 
   const toggleArr = (arr: string[], id: string) =>
     arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
@@ -675,10 +687,10 @@ export default function App() {
 
   // First launch / unauthenticated visitors go to the unified sign-in screen.
   useEffect(() => {
-    if (!auth.configured || auth.loading || auth.session) return;
+    if (!auth.configured || auth.loading || auth.session || isGuest) return;
     if (route.name === 'auth' || route.name === 'legal') return;
     navigatePath('/auth');
-  }, [auth.configured, auth.loading, auth.session, route.name]);
+  }, [auth.configured, auth.loading, auth.session, isGuest, route.name]);
 
   const pendingInviteCount = state.invites.filter((i) => i.status === 'Pending').length;
   const unreadThreadCount = state.threads.filter((t) => t.unread && t.status !== 'blocked').length;
@@ -1335,7 +1347,7 @@ export default function App() {
 
   // Production auth gate: unauthenticated visitors land on the unified sign-in screen
   // (same screen for members and the two admins). Legal pages stay public.
-  if (auth.configured && !auth.loading && !auth.session && route.name !== 'auth' && route.name !== 'legal') {
+  if (auth.configured && !auth.loading && !auth.session && !isGuest && route.name !== 'auth' && route.name !== 'legal') {
     return <AuthScreen
       initialMode="signin"
       signedInEmail={null}
@@ -1345,6 +1357,7 @@ export default function App() {
       onUpdateConsent={(next) => setState((prev) => ({ ...prev, consent: next }))}
       onSignOut={handleSignOut}
       onNavigate={navigatePath}
+      onContinueAsGuest={enterGuestMode}
       onOpenLegal={(doc) => { setLegalFromAuth(true); navigatePath(`/legal/${doc}`); }}
       isConfigured={auth.configured}
       signInWithGoogle={auth.signInWithGoogle}
@@ -1364,6 +1377,7 @@ export default function App() {
       onUpdateConsent={(next) => setState((prev) => ({ ...prev, consent: next }))}
       onSignOut={handleSignOut}
       onNavigate={navigatePath}
+      onContinueAsGuest={enterGuestMode}
       onOpenLegal={(doc) => { setLegalFromAuth(true); navigatePath(`/legal/${doc}`); }}
       isConfigured={auth.configured}
       signInWithGoogle={auth.signInWithGoogle}
@@ -1667,6 +1681,7 @@ export default function App() {
               consent={state.consent}
               onUpdateConsent={(next) => setState((prev) => ({ ...prev, consent: next }))}
               onSignOut={handleSignOut}
+              onContinueAsGuest={enterGuestMode}
               isConfigured={auth.configured}
               isAdmin={isAdmin}
               signInWithGoogle={auth.signInWithGoogle}
@@ -1759,6 +1774,14 @@ export default function App() {
   return (
     <div className="relative min-h-dvh bg-canvas text-ink">
       <LiquidGlassFilters />
+      {isGuest && (
+        <div className="relative z-40 flex flex-wrap items-center justify-center gap-3 border-b border-action/30 bg-action/12 px-4 py-2 text-xs text-ink backdrop-blur-md">
+          <span>Guest preview · browsing public directory only</span>
+          <button type="button" onClick={() => navigatePath('/auth')} className="font-semibold text-brand hover:underline">
+            Sign in to create, match &amp; message →
+          </button>
+        </div>
+      )}
 
       {/* Upgraded Ambient Aurora + Precision Dot-Grid Backdrop (disabled for reduced motion / transparency) */}
       {prefs.motionMode !== 'reduced' && !prefs.reducedTransparency && (
